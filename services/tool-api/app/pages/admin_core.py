@@ -69,7 +69,8 @@ _CORE = r"""
     "participants_manage_forbidden": "Роли и дисциплины педагога меняет администратор.",
     "discipline_not_taught": "Вы не ведёте эту дисциплину.",
     "self_archive": "Себя в архив отправить нельзя.",
-    "no_spreadsheet": "Лист бюджета не настроен."
+    "no_spreadsheet": "Лист бюджета не настроен.",
+    "file_not_uploaded": "Файл не дошёл до хранилища или убран после суток без подтверждения. Загрузите заново."
   };
 
   function $(id) { return document.getElementById(id); }

@@ -337,19 +337,24 @@ def webapp_files_commit(body: WebAppCommitIn,
     if not body.object_key.startswith(prefix) or "/" in body.object_key[len(prefix):]:
         raise ApiError(status.HTTP_403_FORBIDDEN, "Некорректный ключ загрузки.", code="file_key_foreign")
 
-    head = files_store.head_of(body.object_key)
-    if head is None:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "Файл не долетел до хранилища — попробуйте ещё раз.", code="file_not_uploaded")
-    size, content_type = head
-    if size <= 0:
-        files_store.delete_object(body.object_key)
-        raise ApiError(status.HTTP_400_BAD_REQUEST, "Файл пустой.", code="file_empty")
-    if size > files_store.MAX_MINIAPP_BYTES:
-        files_store.delete_object(body.object_key)
-        raise ApiError(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Файл больше допустимого — не принял.", code="file_too_large")
-
-    head16 = files_store.head_bytes(body.object_key)
+    # Всё в одной транзакции и под замком ключа: уборка брошенных загрузок (FR-K4, docs/194)
+    # удаляет объект, если строки нет. Без замка между `head_of` и `save_committed` она
+    # успела бы убрать байты, и человек получил бы строку на несуществующий файл.
     with core.pool.connection() as conn:
+        files_store.upload_lock(conn, body.object_key)
+        head = files_store.head_of(body.object_key)
+        if head is None:
+            raise ApiError(status.HTTP_404_NOT_FOUND, files_store.UPLOAD_NOT_FINISHED,
+                           code="file_not_uploaded")
+        size, content_type = head
+        if size <= 0:
+            files_store.delete_object(body.object_key)
+            raise ApiError(status.HTTP_400_BAD_REQUEST, "Файл пустой.", code="file_empty")
+        if size > files_store.MAX_MINIAPP_BYTES:
+            files_store.delete_object(body.object_key)
+            raise ApiError(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Файл больше допустимого — не принял.", code="file_too_large")
+
+        head16 = files_store.head_bytes(body.object_key)
         try:
             saved = files_store.save_committed(
                 conn, participant_id, body.name, body.mime or content_type,

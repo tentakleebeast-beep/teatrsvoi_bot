@@ -23,6 +23,9 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
+import psycopg
+from psycopg.rows import tuple_row
+
 from . import audio, extract
 from .errors import ApiError
 from .external import SQL_ERRORS, STORAGE_ERRORS
@@ -696,6 +699,47 @@ def presign_put(participant_id: int, name: str, mime: str) -> dict:
                 "ContentType": mime or "application/octet-stream"},
         ExpiresIn=PRESIGN_TTL)
     return {"upload_url": url, "object_key": key, "expires_in": PRESIGN_TTL}
+
+
+# Замок загрузки: ключ объекта, а не файла в БД — до подтверждения строки ещё нет.
+# Пространство 7312 свободно (7311 занят миграциями, `migrations/env.py`).
+# Время ожидания — не «на всякий случай»: 5 с хватает на чужой коммит и на удаление
+# объекта уборкой, а очередь из ждущих не растёт.
+UPLOAD_LOCK_NS = 7312
+UPLOAD_LOCK_WAIT = "5s"
+UPLOAD_NOT_FINISHED = ("Загрузка не завершилась: файл не дошёл или убран после суток "
+                       "без подтверждения.")
+
+
+def upload_lock(conn, key: str) -> None:
+    """Взять замок загрузки ключа; не дождался — FileRejected 404 «не подтверждено».
+
+    Ставится до `head_of`: иначе уборка (FR-K4) удалит объект между проверкой и записью
+    строки, и человек получит строку на несуществующие байты. Транзакционная настройка
+    (`set_config(..., is_local=true)`, то же, что `set local`) живёт до конца транзакции
+    и не протекает в следующую — поэтому она, а не `set`.
+    """
+    # `set local` не принимает параметров, а склеивать строку ради значения из константы —
+    # лишний повод; `set_config(..., is_local=true)` — та же транзакционная область.
+    conn.execute("select set_config('lock_timeout', %s, true)", (UPLOAD_LOCK_WAIT,))
+    try:
+        conn.execute("select pg_advisory_xact_lock(%s, hashtext(%s))",
+                     (UPLOAD_LOCK_NS, key))
+    except psycopg.errors.LockNotAvailable as exc:
+        raise FileRejected("file_not_uploaded", UPLOAD_NOT_FINISHED, 404) from exc
+
+
+def try_upload_lock(conn, key: str) -> bool:
+    """Попробовать взять тот же замок, не ожидая: False — ключ занят.
+
+    Своя фабрика строк: вызывающий может открыть соединение с `dict_row`, а `row[0]`
+    на словаре — не «первая колонка», а `KeyError`.
+    """
+    with conn.cursor(row_factory=tuple_row) as cur:
+        cur.execute("select pg_try_advisory_xact_lock(%s, hashtext(%s))",
+                    (UPLOAD_LOCK_NS, key))
+        row = cur.fetchone()
+    return bool(row[0])
 
 
 def head_of(key: str) -> tuple[int, str] | None:
