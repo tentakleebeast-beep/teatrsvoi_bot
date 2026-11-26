@@ -177,7 +177,12 @@ def _staff_by_rules(conn, kind: str, participant_ids: list[int],
 
 def _busy_people(conn, participant_ids: list[int], day: date,
                  from_hour: int, to_hour: int) -> list[int]:
-    """Кто занят в эти часы по своим отметкам."""
+    """Кто занят в эти часы по своим отметкам.
+
+    Отметка в листе занятости значит «занят вне студии» (решение владельца
+    26.11.2026): она говорит, может ли человек прийти, и не запрещает событие —
+    поэтому `participant_busy` из неё остаётся предупреждением.
+    """
     if not participant_ids:
         return []
     hours = list(range(from_hour, to_hour))
@@ -185,6 +190,31 @@ def _busy_people(conn, participant_ids: list[int], day: date,
         select distinct participant_id from availability_hour
         where participant_id = any(%s) and day = %s and hour = any(%s)
           and not is_free""", (participant_ids, day, hours)).fetchall()
+    return [row["participant_id"] for row in rows]
+
+
+def _overlapping_people(conn, participant_ids: list[int], starts_at: datetime,
+                        ends_at: datetime, exclude_event_id: int | None = None) -> list[int]:
+    """Кто уже стоит в другом событии студии в те же часы.
+
+    Решение владельца 26.11.2026: внутри студии события пересекаются свободно —
+    музыкальный тренинг рядом с репетицией на основной площадке это норма, а
+    две репетиции параллельно не ведём. Поэтому человек, попавший в два события
+    сразу, называется словами, но назначение не отменяется: это предупреждение.
+    События, заведённые прямо в Google Calendar, здесь не видны — только те, что
+    созданы ботом (`event_plan`).
+    """
+    if not participant_ids:
+        return []
+    rows = conn.execute("""
+        select distinct person.participant_id
+          from event_plan p
+          cross join lateral unnest(p.participant_ids) as person(participant_id)
+         where p.status <> 'cancelled'
+           and p.id <> coalesce(%s, 0)
+           and person.participant_id = any(%s)
+           and p.starts_at < %s and p.ends_at > %s""",
+        (exclude_event_id, list(participant_ids), ends_at, starts_at)).fetchall()
     return [row["participant_id"] for row in rows]
 
 
@@ -477,6 +507,11 @@ def _prepare_assignment(body: AssignIn, who: dict | None = None
                            for t in added_teachers]
 
         busy = _busy_people(conn, [person["id"] for person in people], day, from_hour, to_hour)
+        # Двойное участие внутри студии — предупреждение, не отказ (26.11.2026).
+        overlap = _overlapping_people(
+            conn, [person["id"] for person in people],
+            datetime.combine(day, time(0), tzinfo=core.TZ) + timedelta(hours=from_hour),
+            datetime.combine(day, time(0), tzinfo=core.TZ) + timedelta(hours=to_hour))
 
         # Личные окна участия (V-134): необязательные «с / до» на человека.
         # Пустое поле — весь интервал события, поэтому карточка строится и без них.
@@ -505,7 +540,11 @@ def _prepare_assignment(body: AssignIn, who: dict | None = None
     if busy:
         names = [person["name"] for person in people if person["id"] in busy]
         warnings.append({"code": "participant_busy",
-                         "text": "По отметкам заняты: " + ", ".join(names) + "."})
+                         "text": "Заняты вне студии: " + ", ".join(names) + "."})
+    if overlap:
+        names = [person["name"] for person in people if person["id"] in overlap]
+        warnings.append({"code": "participant_overlap",
+                         "text": "Уже в другом событии в это время: " + ", ".join(names) + "."})
 
     busy_venue, venue_info = core.venue_busy_for(venue, day, day)
     occupied = any(
@@ -1053,6 +1092,8 @@ def events_move(body: EventMoveIn,
         from_hour, to_hour = start.hour, end.hour + (1 if end.minute else 0)
         busy_people = _busy_people(conn, list(plan["participant_ids"] or []),
                                    day, from_hour, to_hour)
+        overlap_people = _overlapping_people(conn, list(plan["participant_ids"] or []),
+                                             start, end, exclude_event_id=plan["id"])
 
         # Границы нового интервала в минутах от полуночи — в тех же единицах, в
         # которых считают `_windows_outside` и проверка непокрытых окон ниже.
@@ -1134,6 +1175,11 @@ def events_move(body: EventMoveIn,
         project_money.move_date(conn, plan["id"], start, who)
 
         warnings = []
+        if overlap_people:
+            names = [names_by_id.get(pid, str(pid)) for pid in overlap_people]
+            warnings.append({"code": "participant_overlap",
+                             "text": "Уже в другом событии в это время: "
+                                     + ", ".join(names) + "."})
         if uncovered:
             names = [names_by_id.get(pid, str(pid)) for pid in uncovered]
             warnings.append({"code": "personal_windows_outside",

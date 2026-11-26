@@ -148,6 +148,39 @@ def test_занятость_людей_предупреждает_но_не_бл
     assert body["can_assign"] is True, "занятость людей — предупреждение, решает человек"
 
 
+def test_двойное_участие_в_студии_предупреждает_но_не_блокирует(client, monkeypatch):
+    """Решение владельца 26.11.2026: события внутри студии пересекаются свободно.
+
+    Человека, который уже стоит в другом событии в те же часы, бот называет
+    словами (`participant_overlap`), но назначение не отменяет: параллельную
+    репетицию не ведём, а тренинг по музыке рядом с репетицией — норма.
+    """
+    from app import core as api
+
+    _allow(client)
+    fake = FakeEvents()
+    monkeypatch.setattr(api, "_calendar", lambda: FakeService(fake))
+    monkeypatch.setattr(api, "_calendar_write", lambda: FakeService(fake))
+    monkeypatch.setattr(api, "CALENDAR_ID_DRAFT", "draft-calendar")
+    monkeypatch.setattr(api, "venue_busy_for", lambda *a, **k: ([], {"source": "events"}))
+    with psycopg.connect(_test_dsn()) as conn:
+        vitya = _person(conn, 783004, "Новиков Виктор", "Витя")
+
+    first = client.post("/tools/events/assign", headers=HEADERS, json={"card": {
+        "kind": "rehearsal", "title": "Репетиция", "date": "2026-12-19",
+        "from_hour": 19, "to_hour": 22,
+        "participants": [{"id": vitya, "name": "Новиков Виктор"}]}}).json()
+    assert first["ok"] is True, first
+
+    body = client.post("/tools/events/preview", headers=HEADERS, json={
+        "kind": "training", "date": "2026-12-19", "from_hour": 20, "to_hour": 21,
+        "participants": [vitya]}).json()
+
+    assert body["ok"] is True
+    assert any(w["code"] == "participant_overlap" for w in body["warnings"]), body["warnings"]
+    assert body["can_assign"] is True, "двойное участие — предупреждение, решает человек"
+
+
 def test_занятое_помещение_блокирует(client, monkeypatch):
     from datetime import datetime, timedelta, timezone
 

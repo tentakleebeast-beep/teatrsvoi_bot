@@ -284,7 +284,7 @@ async def _move(cb: CallbackQuery, state: FSMContext) -> None:
     busy = [people.get(str(pid), "") for pid in res.get("busy_people") or []]
     busy = [name for name in busy if name]
     if busy:
-        lines.append("По отметкам заняты: " + ", ".join(busy) + ".")
+        lines.append("Заняты вне студии: " + ", ".join(busy) + ".")
     for warning in res.get("warnings") or []:
         note = warning.get("text")
         if note:
