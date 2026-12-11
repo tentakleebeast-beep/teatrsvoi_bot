@@ -478,10 +478,12 @@ def _prepare_assignment(body: AssignIn, who: dict | None = None
     duration = (body.duration_hours if body.duration_hours is not None
                 else (parsed.duration_hours if parsed else 2))
     to_hour = body.to_hour if body.to_hour is not None else from_hour + duration
-    if not WORK_DAY_START <= from_hour < to_hour <= WORK_DAY_END:
+    if not 0 <= from_hour < to_hour <= WORK_DAY_END:
         return None, [{"code": "bad_time",
-                       "text": f"Рабочий день {WORK_DAY_START:02d}:00–{WORK_DAY_END - 1:02d}:00, "
-                               "время вне него не назначаем."}], []
+                       "text": "Время вне суток: часы от 0 до 24, начало раньше конца."}], []
+    # Ночное время разрешено (решение владельца 26.11.2026: рабочее окно студии
+    # уходит в ночь), но называется словами: обычный день — 08:00–23:00.
+    night = from_hour < WORK_DAY_START or to_hour > WORK_DAY_END
 
     with core.pool.connection() as conn:
         people: list[dict] = []
@@ -537,6 +539,9 @@ def _prepare_assignment(body: AssignIn, who: dict | None = None
                          "text": "Уточните, кого имели в виду — " + variants})
         warnings.append({"code": "unknown_names",
                          "text": "Не нашёл: " + ", ".join(missed) + ". Назначьте без них или уточните."})
+    if night:
+        warnings.append({"code": "outside_working_hours",
+                         "text": "Ночное время: обычный рабочий день студии 08:00–23:00."})
     if busy:
         names = [person["name"] for person in people if person["id"] in busy]
         warnings.append({"code": "participant_busy",
@@ -1084,9 +1089,8 @@ def events_move(body: EventMoveIn,
 
         if end <= start:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad_interval")
-        if not body.allow_outside_hours:
-            if start.time() < time(8, 0) or end.time() > time(23, 0):
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, "outside_working_hours")
+        # Ночь разрешена (26.11.2026), но предупреждается ниже: обычный день 08–23.
+        night = start.time() < time(8, 0) or end.time() > time(23, 0)
 
         venue = plan["location"] or core.default_venue_code()
         from_hour, to_hour = start.hour, end.hour + (1 if end.minute else 0)
@@ -1175,6 +1179,9 @@ def events_move(body: EventMoveIn,
         project_money.move_date(conn, plan["id"], start, who)
 
         warnings = []
+        if night:
+            warnings.append({"code": "outside_working_hours",
+                             "text": "Ночное время: обычный рабочий день студии 08:00–23:00."})
         if overlap_people:
             names = [names_by_id.get(pid, str(pid)) for pid in overlap_people]
             warnings.append({"code": "participant_overlap",

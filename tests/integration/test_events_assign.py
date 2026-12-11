@@ -181,6 +181,35 @@ def test_двойное_участие_в_студии_предупреждае�
     assert body["can_assign"] is True, "двойное участие — предупреждение, решает человек"
 
 
+def test_ночное_время_назначается_с_предупреждением(client, monkeypatch):
+    """Решение 26.11.2026: рабочее окно студии уходит в ночь.
+
+    Тренинг по музыке в 23:00–24:00 назначается: ночь — не отказ, а слова
+    «обычный рабочий день 08:00–23:00» в предупреждении. Через полночь по-прежнему
+    нельзя: событие живёт внутри своих суток.
+    """
+    from app import core as api
+
+    _allow(client)
+    monkeypatch.setattr(api, "venue_busy_for", lambda *a, **k: ([], {"source": "events"}))
+    with psycopg.connect(_test_dsn()) as conn:
+        vitya = _person(conn, 783005, "Новиков Виктор", "Витя")
+
+    body = client.post("/tools/events/preview", headers=HEADERS, json={
+        "kind": "training", "date": "2026-12-19", "from_hour": 23, "to_hour": 24,
+        "participants": [vitya]}).json()
+
+    assert body["ok"] is True, body
+    assert any(w["code"] == "outside_working_hours" for w in body["warnings"]), \
+        body["warnings"]
+    assert body["can_assign"] is True, "ночь — предупреждение, а не отказ"
+
+    broken = client.post("/tools/events/preview", headers=HEADERS, json={
+        "kind": "training", "date": "2026-12-19", "from_hour": 9, "to_hour": 7,
+        "participants": [vitya]}).json()
+    assert [error["code"] for error in broken["errors"]] == ["bad_time"], broken
+
+
 def test_занятое_помещение_блокирует(client, monkeypatch):
     from datetime import datetime, timedelta, timezone
 

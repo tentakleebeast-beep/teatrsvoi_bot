@@ -220,7 +220,7 @@ def test_c10_повтор_с_ключом_не_дублирует(client):
 @pytest.mark.parametrize("payload,code", [
     ({"text": "привет"}, "no_kind"),
     ({"kind": "rehearsal", "date": "2026-12-19"}, "no_time"),
-    ({"kind": "rehearsal", "date": "2026-12-19", "from_hour": 7, "to_hour": 9}, "bad_time"),
+    ({"kind": "rehearsal", "date": "2026-12-19", "from_hour": 9, "to_hour": 7}, "bad_time"),
 ])
 def test_s8_мягкий_предпросмотр_ошибка_ввода(client, payload, code):
     """S-8 (docs/architecture/51): непонимание фразы — 200 с input_error, а не 4xx."""
