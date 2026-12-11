@@ -288,9 +288,7 @@ def test_окно_для_субаренды_учитывает_занятост�
         conn.commit()
 
     body = client.post("/tools/schedule/slots", headers=auth, json={
-        # Площадка названа явно: проверяется занятость зала, а не поиск «где
-        # свободно» по всей студии (с 26.11.2026 параллель внутри студии разрешена).
-        "policy": "rental", "venue": "stage", "date_from": "2026-12-08",
+        "policy": "rental", "date_from": "2026-12-08",
         "date_to": "2026-12-08", "min_hours": 2}).json()
     spans = [(w["from_hour"], w["to_hour"]) for w in body["windows"]]
     assert body["venue"]["applied"] is True

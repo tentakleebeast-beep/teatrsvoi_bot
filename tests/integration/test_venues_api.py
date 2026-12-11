@@ -47,21 +47,16 @@ def test_аренда_по_пространствам_не_пересекает�
         "окно аренды не должно попадать на показ"
 
 
-def test_аренда_по_умолчанию_ищет_любую_свободную_площадку(client, monkeypatch):
-    """Решение 26.11.2026: параллель внутри студии разрешена.
-
-    Занят только один зал — значит место есть, и окно аренды не закрывается.
-    Прежнее правило «занятие в гримёрке занимает всю студию» (27.10.2026) отменено.
-    """
+def test_аренда_по_умолчанию_считает_всю_студию(client, monkeypatch):
     from app import core as api
 
-    def event(venue: str) -> dict:
-        return {"id": f"ev-{venue}", "summary": "Репетиция", "start": {
-            "dateTime": "2026-12-29T18:00:00+04:00"}, "end": {
-            "dateTime": "2026-12-29T20:00:00+04:00"},
-            "extendedProperties": {"private": {"svoi_venue": venue}}}
-
-    monkeypatch.setattr(api, "fetch_events", lambda *a, **k: [event("dressing")])
+    events = [{
+        "id": "ev-dressing", "summary": "Репетиция - Разбор роли",
+        "start": {"dateTime": "2026-12-29T18:00:00+04:00"},
+        "end": {"dateTime": "2026-12-29T20:00:00+04:00"},
+        "extendedProperties": {"private": {"svoi_venue": "dressing"}},
+    }]
+    monkeypatch.setattr(api, "fetch_events", lambda *a, **k: events)
 
     body = client.post("/tools/schedule/slots", headers={
         "Authorization": "Bearer test-token", "X-Actor-Chat-Id": "123456789"}, json={
@@ -69,18 +64,7 @@ def test_аренда_по_умолчанию_ищет_любую_свободн
         "min_hours": 2, "block_events": False}).json()
 
     assert body["venue"]["venue"] == "studio"
-    assert sorted(body["venue"]["venues"]) == ["backstage", "dressing", "stage"]
     spans = [(w["from_hour"], w["to_hour"]) for w in body["windows"]]
-    assert (8, 24) in spans, "один занятый зал не закрывает студию"
-
-    # Заняты все три помещения — вот теперь окна в это время нет.
-    monkeypatch.setattr(api, "fetch_events", lambda *a, **k: [
-        event("dressing"), event("stage"), event("backstage")])
-    filled = client.post("/tools/schedule/slots", headers={
-        "Authorization": "Bearer test-token", "X-Actor-Chat-Id": "123456789"}, json={
-        "policy": "rental", "date_from": "2026-12-29", "date_to": "2026-12-29",
-        "min_hours": 2, "block_events": False}).json()
-    filled_spans = [(w["from_hour"], w["to_hour"]) for w in filled["windows"]]
-    assert (8, 18) in filled_spans
-    assert all(not (start <= 18 < end) for start, end in filled_spans), \
-        "все площадки заняты — окно закрыто"
+    assert (8, 18) in spans
+    assert all(not (start <= 18 < end) for start, end in spans), \
+        "занятие в гримёрке занимает студию"

@@ -72,38 +72,25 @@ def parse_freebusy(payload: dict, calendar_id: str) -> list[Busy]:
     return result
 
 
-def busy_everywhere(events: list[dict], venue_codes: list[str],
-                    default_venue_code: str = "stage") -> list[Busy]:
-    """Часы, когда заняты все площадки студии сразу.
-
-    Решение владельца 26.11.2026: события внутри студии идут параллельно —
-    тренинг по музыке в гримёрке рядом с репетицией на основной площадке это
-    норма. Поэтому время закрыто только тогда, когда занята каждая площадка:
-    если хоть одно помещение свободно, событие есть куда поставить. Прежнее
-    правило «студия как одно помещение» (27.10.2026) отменено.
+def busy_for_studio(events: list[dict]) -> list[Busy]:
     """
-    codes = [code for code in venue_codes if code]
-    if not codes:
-        return []
-    common = merge_busy(busy_for_venue(events, codes[0], default_venue_code))
-    for code in codes[1:]:
-        common = _intersect_busy(common, merge_busy(busy_for_venue(events, code, default_venue_code)))
-    return common
+    Занятость студии целиком — как одного помещения.
 
-
-def _intersect_busy(left: list[Busy], right: list[Busy]) -> list[Busy]:
-    """Общая часть двух списков занятых интервалов (оба уже склеены)."""
+    Решение 27.10.2026: пока считаем студию единым пространством. Мероприятие
+    в гримёрке занимает студию так же, как мероприятие на сцене: параллельные
+    занятия автоматизируем позже. Поэтому здесь учитываются все события
+    периода, независимо от `svoi_venue`.
+    """
     result: list[Busy] = []
-    i = j = 0
-    while i < len(left) and j < len(right):
-        start = max(left[i].starts_at, right[j].starts_at)
-        end = min(left[i].ends_at, right[j].ends_at)
-        if start < end:
-            result.append(Busy(start, end))
-        if left[i].ends_at <= right[j].ends_at:
-            i += 1
-        else:
-            j += 1
+    for raw in events:
+        start_raw = (raw.get("start") or {}).get("dateTime")
+        end_raw = (raw.get("end") or {}).get("dateTime")
+        if not start_raw or not end_raw:
+            continue
+        start, end = _dt(start_raw), _dt(end_raw)
+        if start and end and end > start:
+            result.append(Busy(start, end, str(raw.get("summary") or "")))
+    result.sort(key=lambda b: b.starts_at)
     return result
 
 
