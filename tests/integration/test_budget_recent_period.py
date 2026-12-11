@@ -21,11 +21,25 @@ def test_по_умолчанию_текущий_месяц(client, auth):
     assert [r["id"] for r in res["data"]] == [now_tx["id"]]
 
 
+def _next_month_days(count: int = 6) -> list[str]:
+    """Даты следующего календарного месяца — «будущее» относительно сервиса.
+
+    Считаются от текущей даты, а не зашиты: зашитый декабрь 2026 истёк 12.12.2026
+    и тест начал падать на здоровом коде (карта t_47f4aa2d).
+    """
+    from datetime import datetime, timedelta
+
+    from app import core
+
+    first = (datetime.now(core.TZ).replace(day=1) + timedelta(days=32)).replace(day=1)
+    offsets = [0, 5, 10, 15, 20, 25][:count]
+    return [(first + timedelta(days=offset)).date().isoformat() for offset in offsets]
+
+
 def test_будущие_авансы_не_вытесняют_текущий_месяц(client, auth):
-    """Дефект: сортировка по tx_date поднимала декабрьские авансы выше октября."""
+    """Дефект: сортировка по tx_date поднимала авансы будущего месяца выше текущего."""
     now_tx = _tx(client, auth, "tg:budget:123456789:2002")
-    for i, day in enumerate(("2026-12-08", "2026-12-19", "2026-12-25",
-                             "2026-12-26", "2026-12-28", "2026-12-30")):
+    for i, day in enumerate(_next_month_days()):
         _tx(client, auth, f"tg:budget:123456789:20{i + 10}", tx_date=day)
     res = client.get("/tools/budget/recent?limit=5", headers=auth).json()
     assert res["period"] == now_tx["period"]
