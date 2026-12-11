@@ -49,7 +49,7 @@ from ..slots import describe, find_windows, rank_hours
 from ..subject import Person as SubjectPerson
 from ..subject import Project as SubjectProject
 from ..subject import parse_subject
-from ..venue import busy_for_studio, find_venue_windows
+from ..venue import busy_everywhere, find_venue_windows
 from ..venue import intersect as intersect_venue
 from ..window_policy import POLICIES, find_policy_windows, policy_for
 
@@ -371,11 +371,18 @@ def schedule_slots(body: SlotsIn,
                     code, date_from, date_to,
                     raw_events=core.fetch_events(date_from, date_to))
             else:
-                code = "studio"
+                # Площадка не названа — считаем по всем: время закрыто, только
+                # когда занято каждое помещение (решение 26.11.2026, параллель
+                # внутри студии разрешена). Раньше студия считалась одним
+                # помещением, и любое событие закрывало любой зал.
+                code = core.default_venue_code()
+                codes = [row["code"] for row in conn.execute(
+                    "select code from venue order by code").fetchall()]
                 studio_events = core.fetch_events(date_from, date_to)
-                busy = busy_for_studio(studio_events) if studio_events else []
+                busy = busy_everywhere(studio_events, codes, code) if studio_events else []
                 venue_info = {"venue": "studio", "name": "Студия",
-                              "source": "events", "applied": bool(studio_events)}
+                              "source": "events", "applied": bool(studio_events),
+                              "venues": codes}
                 if not studio_events:
                     venue_info["reason"] = "no_events"
             if venue_info.get("applied"):

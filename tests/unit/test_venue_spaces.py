@@ -2,7 +2,7 @@
 
 from datetime import date, datetime, timedelta, timezone
 
-from app.venue import busy_for_studio, busy_for_venue, find_venue_windows
+from app.venue import busy_everywhere, busy_for_venue, find_venue_windows
 
 TZ = timezone(timedelta(hours=4))
 MON = date(2026, 12, 7)
@@ -62,9 +62,24 @@ def test_чужое_пространство_не_учитывается():
     assert busy == []
 
 
-def test_студия_считается_одним_помещением():
-    """Пока параллельные занятия не автоматизируем: гримёрка занимает студию."""
-    busy = busy_for_studio([REHEARSAL, DRESSING])
+def test_время_закрыто_только_когда_заняты_все_площадки():
+    """Решение 26.11.2026: параллель внутри студии разрешена.
+
+    Репетиция на сцене и разбор в гримёрке занимают два помещения из трёх, но
+    подсобки в это время свободны — значит событие есть куда поставить, и окно
+    не закрывается. Закрыто ровно то время, когда заняты все три.
+    """
+    events = [REHEARSAL,  # сцена 18–21
+              DRESSING,   # гримёрка 18–20
+              ev("Подсобка", "2026-12-07T19:00:00+04:00",
+                 "2026-12-07T20:00:00+04:00", venue="backstage")]
+    busy = busy_everywhere(events, ["backstage", "dressing", "stage"], "stage")
+    assert [(item.starts_at.hour, item.ends_at.hour) for item in busy] == [(19, 20)]
+
+
+def test_свободная_площадка_держит_окно_открытым():
+    """Сцена занята репетицией, остальные помещения свободны — окно есть."""
+    busy = busy_everywhere([REHEARSAL], ["backstage", "dressing", "stage"], "stage")
+    assert busy == []
     windows = find_venue_windows(busy, [MON], min_hours=2, limit=5)
-    # 18–20 занято гримёркой, 18–21 сценой → свободно только до 18 и после 21
-    assert sorted((w.from_hour, w.to_hour) for w in windows) == [(8, 18), (21, 24)]
+    assert sorted((w.from_hour, w.to_hour) for w in windows) == [(8, 24)]
