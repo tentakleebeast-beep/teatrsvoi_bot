@@ -408,3 +408,35 @@ D6.3–4).
 - **Как выбирать время, когда «все заняты».** Переговоры и переносы — не алгоритм.
 - **Сколько часов считать нормой.** 69 занятых часов из 96 у одного человека — факт, а не
   решение; выводы о нагрузке — не эта карта.
+
+---
+
+## Приложение А. Как воспроизвести замер §1
+
+Две выгрузки с прода (только чтение), файлы — вне репозитория:
+
+```
+# клетки занятости
+select participant_id, day, hour, is_free, kind
+from availability_hour
+where day between '2026-12-16' and '2026-12-22'
+order by 1, 2, 3;
+
+# люди: кто действующий, у кого какое время в пути
+select id, display_name, coalesce(travel_minutes::text, ''), status
+from participant order by id;
+```
+
+Из первой выгрузки собирается `marks` — словарь `{participant_id: {(day, hour): bool}}`:
+
+- `bool = is_free and kind <> 'uncertain'` — «не уверен» считается занятым
+  (`docs/development/22` §7.1, `api/schedule.py:324-327`);
+- **человек без отметок обязан попасть в словарь с пустой таблицей** (`marks[pid] = {}`),
+  иначе он выпадает из расчёта молча, и окна получаются шире настоящих. Именно эта ошибка
+  в первой версии замера дала «нет данных у 0» вместо «у 5».
+
+Дальше — `app.slots.find_windows(marks, days, min_hours=2, limit=10)` и
+`app.window_policy.find_policy_windows(marks, days, required=sorted(marks), optional=[],
+policy=policy_for("rehearsal"), min_hours=2, limit=10, travel={pid: минуты})`.
+Запуск: `cd services/tool-api && PYTHONPATH=. ../../.venv/bin/python <скрипт> <cells> <people>`.
+Ожидаемый результат замера 16.12.2026: 6 и 0.
