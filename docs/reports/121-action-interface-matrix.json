@@ -1147,7 +1147,7 @@
    "scenarios": [],
    "sources": [
     "docs/development/19-functional-requirements.md#L138",
-    "docs/development/162-bot-polls.md#L473"
+    "docs/development/162-bot-polls.md#L475"
    ],
    "note": "Экраны /webapp/polls и /webapp/polls/edit, право poll.manage (admin и org, V-088), отправка через очередь notification",
    "anchor": "Три экрана опроса — три страницы"
