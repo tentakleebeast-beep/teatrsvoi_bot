@@ -35,7 +35,7 @@ def make_step(mod, key: str, code: int = 0, text: str = "ok", lines: int = 0) ->
 
 def test_полный_гейт_идёт_фиксированным_порядком(gate):
     keys = [step.key for step in gate.gate_steps(python_path=sys.executable)]
-    assert keys == ["ruff", "matrix", "pytest", "webapp", "invariants", "registers",
+    assert keys == ["ruff", "mypy", "matrix", "pytest", "webapp", "invariants", "registers",
                     "deadcode", "settings"]
 
 
@@ -48,8 +48,48 @@ def test_браузерный_шаг_включается_переменной_�
 def test_quick_убирает_только_браузерный_шаг(gate):
     keys = [step.key for step in gate.gate_steps(quick=True, python_path=sys.executable)]
     assert "webapp" not in keys
-    assert keys == ["ruff", "matrix", "pytest", "invariants", "registers", "deadcode",
+    assert "mypy" in keys
+    assert keys == ["ruff", "mypy", "matrix", "pytest", "invariants", "registers", "deadcode",
                     "settings"]
+
+
+def test_шаг_типов_стоит_после_ruff_и_до_матрицы(gate):
+    """Типы проверяются гейтом так же, как CI-джобом `types` (docs/development/26 §4).
+
+    Обоснование: docs/development/26 §4 — «локальный гейт и CI проверяют одно и то же».
+    Карта t_65ea2506: ветка E14 прошла весь локальный гейт и весь tests/webapp, а после
+    мержа в main CI покраснел на `types` (mypy --strict), то есть зелёный гейт ничего
+    не говорил о типах. Проверяем состав шага, а не его вывод: команда — `-m mypy` без
+    аргументов (список файлов и strict берутся из pyproject.toml [tool.mypy], как в CI),
+    и шаг не покидает `--quick`, потому что он не браузерный.
+    """
+    steps = gate.gate_steps(python_path=sys.executable)
+    keys = [step.key for step in steps]
+    assert "mypy" in keys
+    assert keys.index("ruff") < keys.index("mypy") < keys.index("matrix") < keys.index("pytest")
+    mypy = {step.key: step for step in steps}["mypy"]
+    assert mypy.command == (sys.executable, "-m", "mypy")
+    assert mypy.requires == ("mypy",)
+    assert gate.summarize("mypy", "Success: no issues found in 5 source files", 0) == "типы OK"
+
+
+def test_нет_шага_типов_без_модуля_окружения(gate):
+    """Нет mypy в окружении — шаг красный одной строкой, а не ModuleNotFoundError.
+
+    Обоснование: docs/development/26 §4 — гейт называет причину сам, а не оставляет
+    исполнителя разбирать трейсбек инструмента. `requires` проверяется до запуска,
+    поэтому `python -m mypy` с отсутствующим модулем не выполняется вовсе, а шаг
+    остаётся непройденным (код 1), а не «зелёным по умолчанию».
+    """
+    step = gate.Step(key="mypy", title="mypy", command=(sys.executable, "-m", "mypy"),
+                     requires=("svoi_net_takogo_modula",))
+    result = gate.run_step(step)
+    assert result.code == 1
+    assert not result.ok
+    assert "svoi_net_takogo_modula" in result.output
+    assert "pip install" in result.output
+    assert "Traceback" not in result.output
+    assert len(result.output.splitlines()) == 1
 
 
 def test_флага_только_unit_не_существует(gate):
