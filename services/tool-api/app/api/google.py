@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field
 
 from .. import calendar_sync, core, google_targets, sheet_binding
@@ -86,13 +86,30 @@ def google_freshness(who: dict = Depends(core.require("schedule.read.all"))) -> 
 @router.post("/tools/google/refresh")
 def google_refresh(body: RefreshIn | None = None,
                    who: dict = Depends(core.require("schedule.read.all"))) -> dict:
-    """Перечитать источники и вернуть расхождения. Ни живые листы, ни боевой не пишет."""
+    """Перечитать источники и вернуть расхождения. Ни живые листы, ни боевой не пишет.
+
+    Право чтения расписания — не право удалять (docs/development/202 §5, §7 п.2).
+    Прогон `calendar.read` без `dry_run` чистит черновики перенесённых событий
+    (`calendar_sync.scan` → `_clean_draft`), то есть меняет данные: такой прогон
+    требует `schedule.write` дополнительно к `schedule.read.all`. С `dry_run=true`
+    достаточно чтения — экран «Сверить» шлёт именно его.
+    """
     body = body or RefreshIn()
     requested = body.sources or ["calendar.read"]
     unknown = [key for key in requested if key not in google_targets.READ_SOURCES]
     if unknown:
         raise ApiError(400, f"unknown_source: нет в реестре — {', '.join(unknown)}",
                        code="unknown_source")
+    if "calendar.read" in requested and not body.dry_run:
+        caps = who.get("caps") or []
+        if "*" not in caps and "schedule.write" not in caps:
+            with core.pool.connection() as conn:
+                core.audit(conn, "human", who.get("id"), "access.denied", "capability",
+                           "schedule.write",
+                           after={"required": "schedule.write",
+                                  "via": "google.refresh", "dry_run": False})
+            raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                "capability required: schedule.write")
     time_from, time_to = _window(body)
 
     report: dict = {"ok": True, "dry_run": body.dry_run,

@@ -199,6 +199,70 @@ def test_нет_события_в_календаре(client, monkeypatch) -> Non
     assert answer.json()["code"] == "event_not_found"
 
 
+def test_педагог_своей_дисциплины_видит_кнопку(client, monkeypatch) -> None:
+    """D1 карточки (202 §3): педагог своего тренинга — `editable: true`, не создатель.
+
+    Тренинг создал администратор, дисциплина — музыка, а смотрит педагог музыки:
+    до решения V-142 карточка отдавала `not_your_event`.
+    """
+    _patch_google(monkeypatch, item=BOT_EVENT)
+    master = _person(777010, "Мастер Музыки", "master")
+    owner = _participant_id(ADMIN_CHAT)
+    with psycopg.connect(_test_dsn(), autocommit=True) as conn:
+        conn.execute(
+            "insert into participant_discipline (participant_id, discipline_id, relation) "
+            "select %s, id, 'teacher' from discipline where code = 'music' "
+            "on conflict (participant_id, discipline_id) do update set relation = 'teacher'",
+            (master,))
+        discipline_id = conn.execute("select id from discipline where code = 'music'"
+                                     ).fetchone()[0]
+        plan_id = conn.execute(
+            """insert into event_plan (title, kind, starts_at, ends_at, participant_ids,
+                                       status, gcal_event_id, gcal_calendar_id,
+                                       created_by, discipline_id)
+               values ('Тренинг музыки', 'training',
+                       '2026-11-24T19:00:00+04', '2026-11-24T21:30:00+04',
+                       '{}', 'confirmed', 'bot-1', 'draft', %s, %s) returning id""",
+            (owner, discipline_id)).fetchone()[0]
+    _patch_google(monkeypatch, item=_bot_event(plan_id))
+    headers = token(client, 777010)
+    answer = client.get("/webapp/events/card?calendar=draft&event_id=bot-1",
+                        headers=headers)
+    assert answer.status_code == 200, answer.text
+    event = answer.json()["event"]
+    assert event["editable"] is True and event["not_editable_reason"] is None
+
+
+def test_педагог_чужой_дисциплины_не_видит_кнопку(client, monkeypatch) -> None:
+    """Чужая дисциплина — `not_your_event`, база карточки не меняется."""
+    _patch_google(monkeypatch, item=BOT_EVENT)
+    master = _person(777011, "Мастер Музыки", "master")
+    owner = _participant_id(ADMIN_CHAT)
+    with psycopg.connect(_test_dsn(), autocommit=True) as conn:
+        conn.execute(
+            "insert into participant_discipline (participant_id, discipline_id, relation) "
+            "select %s, id, 'teacher' from discipline where code = 'music' "
+            "on conflict (participant_id, discipline_id) do update set relation = 'teacher'",
+            (master,))
+        discipline_id = conn.execute("select id from discipline where code = 'acting'"
+                                     ).fetchone()[0]
+        plan_id = conn.execute(
+            """insert into event_plan (title, kind, starts_at, ends_at, participant_ids,
+                                       status, gcal_event_id, gcal_calendar_id,
+                                       created_by, discipline_id)
+               values ('Тренинг актёрского', 'training',
+                       '2026-11-24T19:00:00+04', '2026-11-24T21:30:00+04',
+                       '{}', 'confirmed', 'bot-1', 'draft', %s, %s) returning id""",
+            (owner, discipline_id)).fetchone()[0]
+    _patch_google(monkeypatch, item=_bot_event(plan_id))
+    headers = token(client, 777011)
+    answer = client.get("/webapp/events/card?calendar=draft&event_id=bot-1",
+                        headers=headers)
+    event = answer.json()["event"]
+    assert event["editable"] is False
+    assert event["not_editable_reason"] == "not_your_event"
+
+
 def test_без_права_отказ_словами(client, monkeypatch) -> None:
     """§3.1: право `schedule.read.all`; отказ — 403 со словами, а не молчание.
 

@@ -158,7 +158,7 @@ async def _cancel(cb: CallbackQuery, raw_id: str, state: FSMContext) -> None:
         code = errors.error_code(res)
         await cb.message.answer({
             "event_not_found": "Событие не нашлось: возможно, его уже отменили.",
-            "not_your_event": "Отменить может организатор события или администратор.",
+            "not_your_event": "Отменить может создатель, администратор или педагог, который ведёт тренинг.",
         }.get(code, f"Не получилось отменить: {errors.error_text(res)}"))
         return
 
@@ -270,7 +270,7 @@ async def _move(cb: CallbackQuery, state: FSMContext) -> None:
         await cb.message.answer({
             "event_not_found": "Событие не нашлось: возможно, его уже отменили.",
             "event_cancelled": "Событие отменено — переносить нечего.",
-            "not_your_event": "Перенести может организатор события или администратор.",
+            "not_your_event": "Перенести может создатель, администратор или педагог, который ведёт тренинг.",
         }.get(code, f"Не получилось перенести: {errors.error_text(res)}"))
         return
 
