@@ -211,7 +211,9 @@ org 16, master 7, troupe 6; проектов-спектаклей 5 (`project.ki
 
 Статусы `draft → running → closed`. Закрытый опрос не принимает ответы (бот отвечает
 «опрос закрыт»), но остаётся в списке: результаты — это данные исследования, их нельзя
-потерять. Удаление — только у черновика. Цена: 0 (одно поле статуса и одна проверка).
+потерять. Удаление — только у черновика. Закрытие гасит и очередь: неотправленные
+приглашения этого опроса становятся `cancelled` (§14.6 п. 7), иначе push звал бы людей
+в закрытый опрос. Цена: 0 (одно поле статуса и одна проверка).
 
 ### D11. Нативные опросы Telegram не подходят — и это не вкусовщина
 
@@ -682,7 +684,7 @@ on conflict do nothing;` отдельной миграцией — код при
 | `GET /webapp/polls/edit/data?poll_id=` | — | `{"poll":{…}, "questions":[…], "can_edit": bool}` | `404 poll_not_found`, `403 alien_poll` |
 | `POST /webapp/polls/audience` | `{"poll_id": int, "rules":[{"kind":"all_active"\|"role"\|"project","role":str\|null,"project_id":int\|null}], "include":[int], "exclude":[int], "viewers":{"people":[int],"roles":[str]}}` | `{"will_send": int, "without_telegram": int, "total": int}` — счётчик до отправки, как у рассылки | `404 poll_not_found`, `400 bad_rule`, `409 poll_running` |
 | `POST /webapp/polls/start` | `{"poll_id": int}` | `{"invited": int, "skipped_no_chat": int, "status": "running"}` | `409 already_running`, `409 no_recipients`, `404 poll_not_found` |
-| `POST /webapp/polls/close` | `{"poll_id": int}` | `{"status": "closed", "closed_at": iso}` | `404 poll_not_found`, `409 already_closed` |
+| `POST /webapp/polls/close` | `{"poll_id": int}` | `{"status": "closed", "closed_at": iso, "cancelled_invites": int}` — закрытие гасит неотправленные приглашения (§14.6 п. 7) | `404 poll_not_found`, `409 already_closed` |
 | `GET /webapp/polls/results/data?poll_id=` | — | `{"poll":{…}, "answered": int, "invited": int, "questions":[{"id","position","text","kind","summary":{…},"answers":[…] }], "not_answered":[{"participant_id","display_name","position"}]}` | `403 no_results`, `404 poll_not_found` |
 | `GET /webapp/polls/export?poll_id=&format=csv\|md` | `token` (из ссылки) | файл `text/csv; charset=utf-8` или `text/markdown`; без заголовка нужна подписанная ссылка | `400 bad_format`, `403 no_results` (по заголовку), `401` страницей «Ссылка устарела» (истёкшая или чужая подпись) |
 | `GET /webapp/polls/export/link?poll_id=&format=csv\|md` | — | `{"url": "…/export?…&token=…", "expires_in": 900}` — подпись на 15 минут, право проверяется здесь | `400 bad_format`, `403 no_results`, `404 poll_not_found` |
@@ -809,6 +811,15 @@ Authorization (обращение №44), поэтому страница не �
    `cancelled` уже в `check` таблицы `notification` (`db/init/001_schema.sql`), миграции нет.
    Повторно приглашение не создаётся: единственный его источник — `polls_start` (закрыт
    `409 already_running`), и на `notification` стоит `unique (dedupe_key, recipient_id)`.
+7. Закрытие опроса (`POST /webapp/polls/close`) гасит его очередь целиком: записи
+   `kind='poll'` с `payload->>'poll_id'` этого опроса и `sent_at is null` получают
+   `status='cancelled'`, причина в `last_error` — «опрос закрыт организатором»
+   (`poll_store.cancel_poll_invites`). Отменяются `scheduled` и `failed` (по той же
+   причине, что и в п. 6), `sent` не трогается: отправленное не отзывается. Без этого
+   push уходил в закрытый опрос — на проде 16.12.2026 приглашение `notification 284`
+   осталось в очереди после закрытия опроса №12. `invited` у закрытого опроса шагов
+   больше не даёт: `/tools/polls/step` отвечает `closed=true`, шлюз показывает одно
+   сообщение без кнопок (§5.4), повторной отправки нет.
 
 ### 14.7. Критерии приёмки (Given/When/Then)
 

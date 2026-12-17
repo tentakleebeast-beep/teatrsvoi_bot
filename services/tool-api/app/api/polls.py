@@ -590,8 +590,11 @@ def polls_close(body: PollIdIn, who: dict = Depends(core.webapp_actor)) -> dict:
             raise ApiError(status.HTTP_409_CONFLICT, "Опрос уже закрыт.", code="already_closed")
         row = conn.execute("update poll set status='closed', closed_at=now(), updated_at=now() "
                            "where id=%s returning closed_at", (poll["id"],)).fetchone()
-        core.audit(conn, "human", viewer["id"], "poll.close", "poll", str(poll["id"]))
-    return {"ok": True, "status": "closed", "closed_at": _iso(row["closed_at"])}
+        cancelled = poll_store.cancel_poll_invites(conn, poll["id"])
+        core.audit(conn, "human", viewer["id"], "poll.close", "poll", str(poll["id"]),
+                   after={"cancelled_invites": cancelled})
+    return {"ok": True, "status": "closed", "closed_at": _iso(row["closed_at"]),
+            "cancelled_invites": cancelled}
 
 
 # -------------------------------------------------------------- Mini App: результаты

@@ -560,6 +560,29 @@ def cancel_invites(conn, run_id: int, participant_id: int) -> None:
         (participant_id, str(run_id)))
 
 
+def cancel_poll_invites(conn, poll_id: int) -> int:
+    """Погасить всё, что очередь ещё не отдала по закрытому опросу.
+
+    Закрытие меняло только `poll.status`, а приглашения оставались `scheduled` и
+    уходили push-ом в закрытый опрос: человек жал «Начать» и получал «опрос закрыт».
+    Очередь — источник правды о том, что ещё придёт, и она не должна расходиться с
+    состоянием опроса. Адресат берётся по `payload->>'poll_id'`: в отличие от
+    `cancel_invites` (V-096) здесь отменяется опрос целиком, а не одно прохождение.
+
+    `failed` в отмене по той же причине, что и в `cancel_invites`: `retry_failed`
+    вернул бы её в `scheduled`. `sent` не трогается — отправленное не отзывается.
+    """
+    rows = conn.execute(
+        """update notification set status = 'cancelled',
+                  last_error = 'опрос закрыт организатором'
+            where kind = 'poll' and sent_at is null
+              and status in ('scheduled', 'failed')
+              and payload->>'poll_id' = %s
+            returning id""",
+        (str(poll_id),)).fetchall()
+    return len(rows)
+
+
 def _day_text(value: Any) -> str:
     """Дата словами без дня недели: «14 ноября». Пустое значение — пустая строка."""
     return shared_format.human_date(value, with_weekday=False) if value else ""
