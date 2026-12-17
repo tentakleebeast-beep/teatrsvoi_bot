@@ -77,3 +77,28 @@ def test_роль_другого_проекта_не_путается():
 def test_проект_распознаётся_по_основе():
     subject = parse_subject("окна в жизни насекомых", PEOPLE, PROJECTS)
     assert subject.project_ids == [1]
+
+
+# --- даты, стоп-лист и «для всех» (FR-D5, docs/development/201 §8) ---
+
+def test_даты_не_считаются_непонятым():
+    """FR-D5: слова дат уходят в date_words и не попадают в unresolved."""
+    subject = parse_subject("найди окна на следующей неделе", PEOPLE, PROJECTS)
+    assert subject.unresolved == []
+    assert "следующей" in subject.date_words and "неделе" in subject.date_words
+
+
+def test_стоп_лист_по_основе():
+    """FR-D5: падежи типа события не считаются непонятым субъектом (§8)."""
+    for text in ("окна для репетиции", "найди окна для показа",
+                 "свободное время для тренировки", "окна для встречи",
+                 "окна для тренировки"):
+        subject = parse_subject(text, PEOPLE, PROJECTS)
+        # «время» в закрытый список не входит — проверяем слова событий
+        assert [word for word in subject.unresolved if word != "время"] == [], text
+
+
+def test_явное_для_всех_помечается():
+    """FR-D5: explicit=true у «для всех», false в хвостовой ветке (V-140)."""
+    assert parse_subject("найди окна для всех", PEOPLE, PROJECTS).explicit is True
+    assert parse_subject("найди окна для Марата", PEOPLE, PROJECTS).explicit is False

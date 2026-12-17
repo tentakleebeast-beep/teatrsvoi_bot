@@ -67,6 +67,23 @@ async def answer_slots(message: Message, text: str | None = None,
 
     meta = res.get("meta") or {}
     resolved = res.get("resolved") or {}
+    explain = res.get("explain") or {}
+    explain_text = list(explain.get("text") or [])
+    windows = res.get("windows") or []
+    counts = explain.get("counts") or {}
+
+    # Непонятая фраза: считаем по всей труппе и пишем это прямо (V-140).
+    # Проверка стоит до ветвей режима, иначе на пустом результате до неё не доходят.
+    unclear = (not resolved.get("explicit", True)
+               and bool(resolved.get("unresolved"))
+               and float(resolved.get("confidence", 1) or 0) < 0.5)
+    if unclear and not windows and res.get("mode") != "venue":
+        names = ", ".join(resolved["unresolved"])
+        lines = [f"Не понял, кого искать: {names}."]
+        if explain_text:
+            lines += ["", *explain_text]
+        await message.answer("\n".join(lines)[:3800], reply_markup=slots_entry())
+        return True
 
     if res.get("mode") in ("policy", "venue"):
         # mode="venue" — область субаренды: окно считается по залу (docs/architecture/40 §4)
@@ -85,10 +102,15 @@ async def answer_slots(message: Message, text: str | None = None,
                          "зала нужно сверить вручную.")
             await message.answer("\n".join(lines)[:3800], reply_markup=slots_entry())
             return True
-        if res.get("text"):
-            lines += [f"{i}. {t}" for i, t in enumerate(res["text"], 1)]
+        if windows:
+            # «Считал по всей труппе» — первой строкой и при непустых окнах (V-140)
+            if res.get("reason") == "subject_assumed":
+                lines += explain_text
+            lines += [f"{i}. {t}" for i, t in enumerate(res.get("text") or [], 1)]
         else:
-            lines.append("Подходящих окон нет — попробуйте другой день или короче.")
+            # причина вместо общей фразы «Подходящих окон нет» (docs/development/201 §10.2)
+            lines += explain_text or ["Причину не удалось собрать: окон нет, "
+                                      "объяснение пусто"]
         venue = res.get("venue") or {}
         if res.get("policy") in ("rental", "rental_staff") and venue.get("applied"):
             lines += ["", f"Зал проверен по календарю: занятых интервалов "
@@ -96,45 +118,50 @@ async def answer_slots(message: Message, text: str | None = None,
         elif res.get("policy") in ("rental", "rental_staff"):
             lines += ["", "Календарь зала не подключён — свободное время "
                           "нужно сверить вручную."]
+        # условное окно: сводка по ответу без имён (docs/architecture/40 §3.6)
+        conditional = any(item.get("conditional") for item in windows
+                          if isinstance(item, dict))
+        if conditional and counts:
+            lines += ["", f"Данных почти нет: отмечено {counts.get('confirmed')} "
+                          f"из {counts.get('required')} — окно условное, "
+                          f"его надо подтвердить у людей."]
         await message.answer("\n".join(lines)[:3800], reply_markup=slots_entry())
         return True
 
     if res.get("mode") == "max_free":
         lines = [f"Где больше всего свободных (минимум {min_hours} ч):", ""]
         lines += [f"{i}. {t}" for i, t in enumerate(res.get("text") or [], 1)]
-        if resolved.get("unresolved"):
+        if not windows and explain_text:
+            lines += ["", *explain_text]
+        if resolved.get("unresolved") and not unclear:
             lines += ["", "Не понял: " + ", ".join(resolved["unresolved"])]
         await message.answer("\n".join(lines)[:3800], reply_markup=slots_entry())
         return True
 
-    if resolved.get("unresolved") and resolved.get("confidence", 1) < 0.5:
-        names = ", ".join(resolved["unresolved"])
+    if not windows:
+        # Пустой ответ — причина словами сервера, а не общая фраза (§10.2)
+        lines = explain_text or ["Причину не удалось собрать: окон нет, "
+                                 "объяснение пусто"]
         await message.answer(
-            f"Не понял, кого искать: {names}.\n"
-            f"Напишите имена, роли или «для всех» — тогда посчитаю окна.")
-        return True
-
-    if not res.get("windows"):
-        await message.answer(
-            f"Общих окон на {meta.get('days', 7)} дней (минимум {min_hours} ч) нет.\n"
-            f"Участников в расчёте: {meta.get('participants', 0)}.\n\n"
-            "Попросите отметить занятость — тогда появится, из чего выбирать.",
+            "\n".join(lines)[:3800],
             reply_markup=keyboards._buttons_with_week([[(texts.TITLE_AVAILABILITY, "form:busy")]]))
         return True
 
     subject = resolved.get("hint") if resolved.get("mode") == "subset" else "вся труппа"
     lines = [f"Окна на {meta.get('days', 7)} дней, минимум {min_hours} ч.",
              f"Кто участвует: {subject}", ""]
+    if res.get("reason") == "subject_assumed":
+        # окна есть, но фразу не разобрали: это сказано, а не спрятано
+        lines += explain_text
     for index, text in enumerate(res.get("text") or [], start=1):
         lines.append(f"{index}. {text}")
 
-    unknown = res.get("unknown") or []
-    total = int(meta.get("participants") or 0)
-    if unknown:
-        if total and len(unknown) * 2 >= total:
-            lines += ["", f"Данных почти нет: отмечено {total - len(unknown)} из {total} — "
-                          f"окно условное, его надо подтвердить у людей."]
-        lines += ["", "Без отметок: " + ", ".join(item["name"] for item in unknown)[:900]]
+    # сводка по ответу без имён: имена уже в строке окна (docs/architecture/40 §3.6)
+    conditional = any(item.get("conditional") for item in windows if isinstance(item, dict))
+    if conditional and counts:
+        lines += ["", f"Данных почти нет: отмечено {counts.get('confirmed')} "
+                      f"из {counts.get('required')} — окно условное, "
+                      f"его надо подтвердить у людей."]
 
     lines += ["", "Часов в расчёте: " + str(meta.get("cells", 0))]
     await message.answer("\n".join(lines)[:3800],

@@ -131,5 +131,5 @@ def test_поиск_окон_отдаёт_результат_с_пояснени
         "date_from": "2026-11-03", "date_to": "2026-11-04", "min_hours": 2,
         "participants": [first], "optional": [second]}).json()
     assert found["ok"] is True
-    assert found["windows"], "окна должны найтись: оба свободны весь день"
+    assert found["windows"], f"окна должны найтись: оба свободны весь день: {found}"
     assert found["text"], "пояснения к окнам приходят вместе с результатом"

@@ -62,6 +62,73 @@ def test_репетиция_показывает_людей_и_назначен�
     assert "Назначить" in card.inner_text()
 
 
+# --- состав окна, условное окно и причина пустого ответа (V-139…V-141, §9) ---
+
+def test_свободны_считаются_от_состава_окна(app_page) -> None:
+    """V-139: карточка печатает confirmed/required окна, а не people − unknown.
+
+    Стенд отдаёт окно present [30, 31], absent [32], unknown [33]: «свободны
+    2 из 4», а не 3 (формула `people.length − unknown` дала бы 3).
+    """
+    page = app_page("/webapp/slots")
+    page.wait_for_selector("#people .ui-row")
+    page.locator("#people .ui-row").first.click()
+    page.get_by_role("button", name="Найти окна").click()
+    page.wait_for_selector("#windows .ui-card")
+
+    card = page.locator("#windows .ui-card").first
+    text = card.inner_text()
+    assert "свободны 2 из 4" in text, text
+    assert "свободны 3" not in text, "знаменатель взят не из окна"
+    assert "не смогут: Третий Участник" in text
+
+
+def test_условное_окно_названо_условным(app_page) -> None:
+    """V-141: карточка условного окна печатает «условное», обычная — нет."""
+    page = app_page("/webapp/slots")
+    page.wait_for_selector("#people .ui-row")
+    page.locator("#people .ui-row").first.click()
+    page.get_by_role("button", name="Найти окна").click()
+    page.wait_for_selector("#windows .ui-card")
+
+    cards = page.locator("#windows .ui-card")
+    assert cards.count() == 2
+    assert "условное" not in cards.nth(0).inner_text()
+    assert "условное" in cards.nth(1).inner_text()
+    assert "свободны 2 из 4" in cards.nth(1).inner_text()
+
+
+def test_пустой_результат_объяснён_словами(app_page) -> None:
+    """FR-D5: пустой ответ печатает explain.text, а не «Попробуйте длительность»."""
+    page = app_page("/webapp/slots?from=2026-11-30")
+    page.wait_for_selector("#people .ui-row")
+    page.locator("#people .ui-row").first.click()
+    page.get_by_role("button", name="Найти окна").click()
+    page.wait_for_selector("#windows .ui-empty")
+
+    text = page.locator("#windows .ui-empty").inner_text()
+    assert "Свободного часа нет" in text
+    assert "Свободного часа нет: с 08:00 до 23:00" in text, "текст пришёл с сервера"
+    assert "Попробуйте длительность меньше" not in text
+
+
+def test_режим_максимум_свободных_уходит_в_запрос(app_page) -> None:
+    """§9.1: чип «максимум свободных» уходит в запрос полем `mode`."""
+    page = app_page("/webapp/slots")
+    page.wait_for_selector("#people .ui-row")
+    requests: list[dict] = []
+    page.on("request", lambda request: requests.append(request.post_data_json)
+            if request.url.endswith("/webapp/slots/find") else None)
+
+    page.get_by_role("button", name="максимум свободных").click()
+    page.locator("#people .ui-row").first.click()
+    page.get_by_role("button", name="Найти окна").click()
+    page.wait_for_selector("#windows .ui-card")
+
+    assert requests, "экран не позвал поиск"
+    assert requests[0]["mode"] == "max_free"
+
+
 def test_вход_со_сводки_передаёт_даты_недели(app_page) -> None:
     """Дом один, вход — ссылка: период не выбирают заново (docs/architecture/40 §5)."""
     summary = app_page("/webapp/week/summary?start=2026-10-26")

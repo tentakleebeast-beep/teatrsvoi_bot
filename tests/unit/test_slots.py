@@ -5,7 +5,19 @@
 
 from datetime import date
 
-from app.slots import Window, coverage, describe, find_windows, longest_window, week_days
+from app.slots import (
+    FREE,
+    Window,
+    coverage,
+    describe,
+    find_windows,
+    hour_verdict,
+    longest_window,
+    rank_hours,
+    week_days,
+    window_conditional,
+    window_visible,
+)
 
 MON = date(2026, 11, 23)
 TUE = date(2026, 11, 24)
@@ -161,7 +173,6 @@ def test_неизвестный_исчезает_если_подтвердил()
 
 
 def test_лучшие_часы_по_числу_свободных():
-    from app.slots import rank_hours
     marks = {
         1: free(MON, range(10, 22)),
         2: free(MON, range(10, 22)),
@@ -175,7 +186,6 @@ def test_лучшие_часы_по_числу_свободных():
 
 
 def test_максимум_свободных_учитывает_дату():
-    from app.slots import rank_hours
     marks = {1: merge(free(MON, [19]), free(TUE, [19])),
              2: merge(free(MON, [19]), free(TUE, [19]))}
     best = rank_hours(marks, [TUE, MON], min_free=1, limit=2)
@@ -183,7 +193,6 @@ def test_максимум_свободных_учитывает_дату():
 
 
 def test_никто_не_свободен_пусто():
-    from app.slots import rank_hours
     assert rank_hours({1: busy(MON, range(8, 23))}, [MON]) == []
     assert rank_hours({}, [MON]) == []
 
@@ -222,4 +231,61 @@ def test_минимум_часов_меньше_часа_это_ошибка():
 
     with pytest.raises(ValueError):
         find_windows({1: free(MON, range(18, 22))}, [MON], min_hours=0)
+
+
+# --- вердикт часа и порог показа окна (FR-D5, docs/development/201 §3, §4.5) ---
+
+def test_вердикт_часа_три_исхода():
+    """FR-D5: час бывает свободен, занят или «никто не сказал» — три исхода."""
+    marks = {
+        1: merge(free(MON, [18]), busy(MON, [19])),
+        2: {**(free(MON, [18])), (MON, 19): True},
+        3: free(MON, [19]),
+    }
+    assert hour_verdict(marks, [1, 2], MON, 18) == FREE
+    assert hour_verdict(marks, [1, 2], MON, 19) == "busy"
+    # никто не занят, но никто и не сказал «свободен» — closed, а не «занят»
+    assert hour_verdict(marks, [2], MON, 20) == "closed"
+    assert hour_verdict(marks, [3], MON, 20) == "closed"
+
+
+def test_закрытый_час_не_равен_занятому():
+    """FR-D5: час, про который молчат все, окном не становится (docs/architecture/40 §3.1)."""
+    marks = {1: free(MON, range(18, 20)), 2: free(MON, range(18, 20))}
+    found = find_windows(marks, [MON], min_hours=1, limit=10)
+    assert [(w.from_hour, w.to_hour) for w in found] == [(18, 20)]
+
+
+def test_окно_идёт_пока_есть_явно_свободный():
+    """FR-D5: промолчавший внутри блока окно не рвёт (docs/development/201 §3.3)."""
+    marks = {1: free(MON, range(18, 22)), 2: {(MON, 19): True}}
+    found = find_windows(marks, [MON], min_hours=2, limit=10)
+    assert (found[0].from_hour, found[0].to_hour) == (18, 22)
+
+
+def test_пустой_список_участников_ошибка():
+    """FR-D5: час без участников ничего не подтверждает — это ошибка вызова."""
+    import pytest
+
+    with pytest.raises(ValueError):
+        hour_verdict({1: free(MON, [18])}, [], MON, 18)
+
+
+def test_окно_ниже_порога_не_видно():
+    """V-139: окно видно при половине подтвердивших; 4 из 7 — половина вверх."""
+    assert window_visible(5, 12) is False
+    assert window_visible(4, 7) is True
+
+
+def test_половина_это_ещё_видно():
+    """V-139: ровно половина проходит, но меньше двух человек — никогда."""
+    assert window_visible(6, 12) is True
+    assert window_visible(1, 2) is False
+
+
+def test_условное_окно_по_половине_молчащих():
+    """V-141: условное окно — не отметилась половина и больше."""
+    assert window_conditional(6, 12) is True
+    assert window_conditional(5, 12) is False
+    assert window_conditional(3, 7) is False
 

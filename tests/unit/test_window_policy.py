@@ -2,7 +2,13 @@
 
 from datetime import date
 
-from app.window_policy import POLICIES, available_from, find_policy_windows, policy_for
+from app.window_policy import (
+    POLICIES,
+    available_from,
+    find_majority_windows,
+    find_policy_windows,
+    policy_for,
+)
 
 MON = date(2026, 11, 23)
 
@@ -185,3 +191,82 @@ def test_дорога_два_часа_сдвигает_окно():
                                   policy=POLICIES["rehearsal"], min_hours=2,
                                   travel={1: 0, 2: 120})
     assert windows and windows[0].from_hour == 20, "120 минут — два часа дороги"
+
+
+# --- «нет отметки — не знаю» и окна большинства (FR-D5, V-139, V-141) ---
+
+def test_день_без_отметок_это_не_знаю():
+    """FR-D5: молчащие в этот день — unknown, окно не рвётся (docs/architecture/40 §3)."""
+    people = {1: free(range(18, 23)), 2: free(range(18, 23))}
+    for pid in range(3, 8):
+        people[pid] = {}                      # отметок в этот день нет вовсе
+    windows = find_policy_windows(people, [MON], required=list(people),
+                                  policy=POLICIES["rehearsal"], min_hours=2)
+    assert windows, "пять молчащих не должны убивать окно"
+    assert set(windows[0].unknown) == {3, 4, 5, 6, 7}
+    assert windows[0].absent == (), "нет отметки — не «не сможет»"
+
+
+def test_отметки_есть_но_занят_это_отсутствие():
+    """FR-D5: отметился и занят — absent, окно рвётся (docs/development/201 §4.2)."""
+    people = {1: free(range(18, 23)), 2: busy(range(8, 23))}
+    windows = find_policy_windows(people, [MON], required=[1, 2],
+                                  policy=POLICIES["rehearsal"], min_hours=2)
+    assert windows == []
+
+
+def test_показ_идёт_с_неотметившимся():
+    """FR-D5: при allow_absent=False молчащий не рвёт окно показа."""
+    people = {1: free(range(18, 23)), 2: free(range(18, 23)), 3: {}}
+    windows = find_policy_windows(people, [MON], required=[1, 2, 3],
+                                  policy=POLICIES["show"], min_hours=2)
+    assert windows
+    assert windows[0].unknown == (3,)
+
+
+def test_доля_считается_от_отметившихся():
+    """FR-D5: min_present_share считается от тех, о ком знаем (спека 201 §4.3)."""
+    people = {1: free(range(18, 23)), 2: free(range(18, 23)),
+              3: free(range(18, 23)), 4: free(range(18, 23)),
+              5: free(range(18, 23)), 6: free(range(18, 23)),
+              7: busy(range(8, 23))}
+    for pid in range(8, 13):
+        people[pid] = {}                      # пять промолчавших
+    windows = find_policy_windows(people, [MON], required=list(people),
+                                  policy=POLICIES["training"], min_hours=2)
+    assert windows, "доля 6 из 7 проходит порог 0.6; от всех 12 — не прошла бы"
+    assert set(windows[0].unknown) == {8, 9, 10, 11, 12}
+    assert windows[0].absent == (7,)
+
+
+def test_окно_большинства_берёт_ядро():
+    """V-139: ядро окна — свободные во всех часах блока (спека 201 §7.1)."""
+    people = {1: free(range(18, 22)), 2: free(range(18, 22)),
+              3: {**busy(range(8, 19)), **free(range(19, 22))}}
+    windows = find_majority_windows(people, [MON], required=[1, 2, 3], min_hours=2)
+    assert windows
+    first = [w for w in windows if w.from_hour == 18][0]
+    assert first.present == (1, 2)
+    assert 3 in first.absent, "свободен только в части блока — не сможет на всё окно"
+
+
+def test_окно_большинства_ниже_порога_не_строится():
+    """V-139: ядро ниже min_people окна не строит."""
+    people = {1: free(range(18, 22)), 2: busy(range(8, 23)), 3: busy(range(8, 23))}
+    windows = find_majority_windows(people, [MON], required=[1, 2, 3],
+                                    min_hours=2, min_people=3)
+    assert windows == []
+
+
+def test_окно_большинства_помечает_условное():
+    """V-141: половина молчащих — окно условное; меньше половины — нет."""
+    half_silent = {1: free(range(18, 22)), 2: free(range(18, 22)), 3: {}, 4: {}}
+    windows = find_majority_windows(half_silent, [MON], required=[1, 2, 3, 4],
+                                    min_hours=2)
+    assert windows and windows[0].conditional is True
+
+    one_silent = {1: free(range(18, 22)), 2: free(range(18, 22)),
+                  3: free(range(18, 22)), 4: {}}
+    windows = find_majority_windows(one_silent, [MON], required=[1, 2, 3, 4],
+                                    min_hours=2)
+    assert windows and windows[0].conditional is False

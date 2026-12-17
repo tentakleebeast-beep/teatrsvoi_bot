@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
@@ -45,13 +46,15 @@ from ..schedule_sheet import (
     plan_week,
     snapshot_mismatches,
 )
-from ..slots import describe, find_windows, rank_hours
+from ..slot_explain import build as build_explain
+from ..slot_explain import pick_reason
+from ..slots import describe, find_windows, rank_hours, window_visible
 from ..subject import Person as SubjectPerson
 from ..subject import Project as SubjectProject
 from ..subject import parse_subject
 from ..venue import busy_for_studio, find_venue_windows
 from ..venue import intersect as intersect_venue
-from ..window_policy import POLICIES, find_policy_windows, policy_for
+from ..window_policy import POLICIES, find_majority_windows, find_policy_windows, policy_for
 
 router = APIRouter()
 
@@ -187,6 +190,9 @@ class SlotsIn(core.ApiIn):
     # граница «до», не включается: 24 — конец последней клетки 23:00–24:00
     day_end: int = Field(default=24, ge=1, le=24)
     limit: int = Field(default=3, ge=1, le=20)
+    # порог режима «максимум свободных»: те же числа, что у показа окна (V-139)
+    min_people: int = Field(default=2, ge=1, le=20)
+    min_share: float = Field(default=0.5, ge=0.1, le=1.0)
     block_events: bool = True                  # вычитать занятость из календаря
     venue: str | None = None                   # код пространства для аренды
 
@@ -234,6 +240,9 @@ def _resolve_subject(conn, text: str) -> dict:
         "unresolved": subject.unresolved,
         "confidence": round(subject.confidence, 2),
         "hint": subject.hint,
+        # понятно ли, для кого искать (V-140): непонятая фраза считается по всей труппе
+        "explicit": subject.explicit,
+        "date_words": subject.date_words,
     }
 
 
@@ -283,9 +292,13 @@ def schedule_slots(body: SlotsIn,
                 body.participants = resolved["participant_ids"]
 
         if body.participants:
+            # желательные тоже участники расчёта: без их отметок окно считало бы
+            # их молчащими, а порог §4.5 — завышенным (docs/development/201 §4.5)
+            wanted = list(dict.fromkeys(list(body.participants)
+                                        + list(body.optional_participants or [])))
             rows = conn.execute(
                 "select id, display_name, travel_minutes from participant where id = any(%s)",
-                (body.participants,)).fetchall()
+                (wanted,)).fetchall()
         else:
             # для планирования важны все, кто есть в труппе, а не только те,
             # кто уже зарегистрировался в боте: у pending-людей есть занятость
@@ -342,11 +355,10 @@ def schedule_slots(body: SlotsIn,
         if blocks:
             marks, blocked = apply_blocks(marks, blocks)
 
-    windows = find_windows(marks, days, min_hours=body.min_hours,
-                           day_start=body.day_start, day_end=body.day_end,
-                           limit=body.limit)
-
-    if body.policy:
+    # окна считаются внутри ветвей: у каждой свой набор и свои пробы причины
+    # режим «максимум свободных» важнее типа события: экран шлёт и то и другое
+    mode = body.mode or (resolved or {}).get("mode")
+    if body.policy and mode != "max_free":
         kind = body.policy
         # аренда с персоналом театра (сопровождение, администратор события)
         if kind == "rental" and body.participants:
@@ -356,11 +368,22 @@ def schedule_slots(body: SlotsIn,
         required = body.participants or list(people)
         optional = [pid for pid in (body.optional_participants or [])
                     if pid not in required] or [pid for pid in people if pid not in required]
-        found = find_policy_windows(marks, days, required=required, optional=optional,
-                                    policy=policy, min_hours=body.min_hours,
-                                    day_start=body.day_start, day_end=body.day_end,
-                                    limit=body.limit, travel=travel,
-                                    theatre_hours=theatre_hours)
+        everyone = list(people)
+        # с запасом: порог §4.5 отсекает часть окон уже после расчёта
+        found_all = find_policy_windows(marks, days, required=required, optional=optional,
+                                        policy=policy, min_hours=body.min_hours,
+                                        day_start=body.day_start, day_end=body.day_end,
+                                        limit=max(body.limit, 60), travel=travel,
+                                        theatre_hours=theatre_hours)
+        found = [w for w in found_all
+                 if w.required < 2 or window_visible(w.confirmed, w.required)]
+        found = found[:body.limit]
+        probe_floor = found_all
+        probe_short = find_policy_windows(marks, days, required=required, optional=optional,
+                                          policy=policy, min_hours=1,
+                                          day_start=body.day_start, day_end=body.day_end,
+                                          limit=1000, travel=travel,
+                                          theatre_hours=theatre_hours)
         if policy.kind in ("rental", "rental_staff"):
             # Область субаренды: окно — это свободный зал (docs/architecture/40 §4).
             # По умолчанию аренда считается по студии целиком (одно помещение);
@@ -385,10 +408,20 @@ def schedule_slots(body: SlotsIn,
             # честнее окна «08:00–10:00»: сдать зал, когда неизвестно, занят ли он,
             # нельзя (раньше именно это и происходило).
             if not venue_info.get("applied"):
+                venue_note = ("Занятость зала неизвестна: календарь не отдал ни одного "
+                              "события за эти дни. Окна не предлагаю — свободное время "
+                              "зала нужно сверить вручную.")
+                explain = build_explain("venue_unknown", marks=marks, days=days,
+                                        people=people, windows=[], probe_floor=[],
+                                        probe_short=[], required=everyone,
+                                        resolved=resolved, min_hours=body.min_hours,
+                                        day_start=body.day_start, day_end=body.day_end,
+                                        extra_text=venue_note)
                 return {
                     "ok": True, "mode": "venue", "policy": policy.kind,
                     "policy_title": f"аренда ({venue_info.get('name') or code})",
                     "windows": [], "reason": "venue_unknown",
+                    "explain": explain,
                     "text": [],
                     "venue": venue_info,
                     "resolved": resolved,
@@ -409,10 +442,17 @@ def schedule_slots(body: SlotsIn,
                     f"{['пн','вт','ср','чт','пт','сб','вс'][w.day.weekday()]} "
                     f"{w.day:%d.%m} {w.from_hour:02d}:00–{w.to_hour:02d}:00 ({w.hours} ч)"
                     for w in free_venue]
+                venue_reason = None if free_venue else "all_busy"
+                explain = build_explain(venue_reason, marks=marks, days=days,
+                                        people={}, windows=free_venue, probe_floor=[],
+                                        probe_short=[], required=[], resolved=resolved,
+                                        min_hours=body.min_hours,
+                                        day_start=body.day_start, day_end=body.day_end)
                 return {
                     "ok": True, "mode": "venue", "policy": "rental",
                     "policy_title": f"аренда ({venue_info.get('name') or code})",
                     "windows": [w.as_dict() for w in free_venue],
+                    "reason": venue_reason, "explain": explain,
                     "text": venue_text,
                     "venue": venue_info,
                     "resolved": resolved,
@@ -431,24 +471,22 @@ def schedule_slots(body: SlotsIn,
                      if any(w.day == day and start <= w.from_hour and end >= w.to_hour
                             for day, start, end in allowed)]
 
-        lines = []
-        for window in found:
-            weekday = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"][window.day.weekday()]
-            line = (f"{weekday} {window.day:%d.%m} {window.from_hour:02d}:00–"
-                    f"{window.to_hour:02d}:00 ({window.hours} ч)")
-            if window.joining:
-                who = ", ".join(people.get(pid, str(pid)) for pid, _ in window.joining)
-                line += f", позже подойдут: {who}"
-            if window.absent:
-                who = ", ".join(people.get(pid, str(pid)) for pid in window.absent)
-                line += f", не смогут: {who}"
-            lines.append(line)
         windows_out = [w.as_dict() for w in found]
         _annotate_preferred(windows_out, preferred, people)
+        # одна строка окна на оба режима — `slots.describe` (docs/development/201 §6.2)
+        lines = [describe(w, people) for w in found]
         # пометка «удобнее иначе» дублируется в человеческом тексте
         for line, item in zip(lines, windows_out, strict=False):
             if item.get("preferred"):
                 line += ", удобнее иначе: " + ", ".join(item["preferred"])
+        reason = pick_reason(windows=found, probe_floor=probe_floor,
+                             probe_short=probe_short, marks=marks, days=days,
+                             required=everyone, resolved=resolved)
+        explain = build_explain(reason, marks=marks, days=days, people=people,
+                                windows=found, probe_floor=probe_floor,
+                                probe_short=probe_short, required=everyone,
+                                resolved=resolved, min_hours=body.min_hours,
+                                day_start=body.day_start, day_end=body.day_end)
         return {
             "ok": True,
             "mode": "policy",
@@ -459,6 +497,8 @@ def schedule_slots(body: SlotsIn,
             "venue": venue_info,
             "windows": windows_out,
             "text": lines,
+            "reason": reason,
+            "explain": explain,
             "people": people,
             "resolved": resolved,
             "meta": {"from": date_from.isoformat(), "to": date_to.isoformat(),
@@ -466,25 +506,78 @@ def schedule_slots(body: SlotsIn,
                      "required": len(required), "optional": len(optional),
                      "participants": len(people), "cells": len(cells),
                      "events": events_used, "blocked_hours": blocked,
+                     "marked": explain["counts"]["confirmed"],
+                     "unknown": explain["counts"]["unknown"],
                      "venue": venue_info},
         }
 
-    if (body.mode or (resolved or {}).get("mode")) == "max_free":
+    if mode == "max_free":
+        everyone = list(people)
         ranked = rank_hours(marks, days, day_start=body.day_start,
                             day_end=body.day_end, limit=max(body.limit, 3))
+        # окна большинства вместо отдельных часов со врущим знаменателем (§7)
+        majority = find_majority_windows(marks, days, required=everyone,
+                                         min_hours=body.min_hours,
+                                         min_people=body.min_people,
+                                         min_share=body.min_share,
+                                         day_start=body.day_start,
+                                         day_end=body.day_end, limit=body.limit)
+        probe_floor = find_majority_windows(marks, days, required=everyone,
+                                            min_hours=body.min_hours,
+                                            min_people=1, min_share=0.0,
+                                            day_start=body.day_start,
+                                            day_end=body.day_end, limit=1000)
+        probe_short = find_majority_windows(marks, days, required=everyone,
+                                            min_hours=1, min_people=1, min_share=0.0,
+                                            day_start=body.day_start,
+                                            day_end=body.day_end, limit=1000)
+        reason = pick_reason(windows=majority, probe_floor=probe_floor,
+                             probe_short=probe_short, marks=marks, days=days,
+                             required=everyone, resolved=resolved)
+        need = max(body.min_people, math.ceil(body.min_share * len(everyone)))
+        explain = build_explain(reason, marks=marks, days=days, people=people,
+                                windows=majority, probe_floor=probe_floor,
+                                probe_short=probe_short, required=everyone,
+                                resolved=resolved, min_hours=body.min_hours,
+                                day_start=body.day_start, day_end=body.day_end,
+                                need=need)
+        hours_text = []
+        for r in ranked:
+            line = (f"{['пн','вт','ср','чт','пт','сб','вс'][r.day.weekday()]} "
+                    f"{r.day:%d.%m} {r.hour:02d}:00 — свободны {r.free_cnt} "
+                    f"из {r.total}")
+            if r.unknown:
+                line += f", не отметились {r.unknown}"
+            hours_text.append(line)
         return {
             "ok": True, "mode": "max_free",
             "hours": [r.as_dict() for r in ranked],
-            "text": [f"{['пн','вт','ср','чт','пт','сб','вс'][r.day.weekday()]} "
-                     f"{r.day:%d.%m} {r.hour:02d}:00 — свободны {r.free_cnt} "
-                     f"из {r.marked_cnt}"
-                     for r in ranked],
+            "windows": [w.as_dict() for w in majority],
+            # текст часов остаётся, к нему добавляется строка на каждое окно (§7.4)
+            "text": hours_text + [describe(w, people) for w in majority],
+            "reason": reason,
+            "explain": explain,
             "people": people,
             "resolved": resolved,
             "meta": {"from": date_from.isoformat(), "to": date_to.isoformat(),
-                     "days": len(days), "participants": len(people), "cells": len(cells)},
+                     "days": len(days), "participants": len(people), "cells": len(cells),
+                     "marked": explain["counts"]["confirmed"],
+                     "unknown": explain["counts"]["unknown"]},
         }
 
+    everyone = list(people)
+    candidates = find_windows(marks, days, min_hours=body.min_hours,
+                              day_start=body.day_start, day_end=body.day_end,
+                              limit=max(body.limit, 60))
+    # порог §4.5: половина участников расчёта и не меньше двух. У расчёта из одного
+    # человека порога нет — иначе поиск для себя не нашёл бы ничего никогда
+    windows = [w for w in candidates
+               if w.required < 2 or window_visible(w.confirmed, w.required)]
+    windows = windows[:body.limit]
+    probe_floor = candidates
+    probe_short = find_windows(marks, days, min_hours=1,
+                               day_start=body.day_start, day_end=body.day_end,
+                               limit=60)
     unknown_ids = sorted({pid for w in windows for pid in w.unknown})
     windows_out = [w.as_dict() for w in windows]
     _annotate_preferred(windows_out, preferred, people)
@@ -492,10 +585,20 @@ def schedule_slots(body: SlotsIn,
     for index, item in enumerate(windows_out):
         if item.get("preferred"):
             texts[index] += ", удобнее иначе: " + ", ".join(item["preferred"])
+    reason = pick_reason(windows=windows, probe_floor=probe_floor,
+                         probe_short=probe_short, marks=marks, days=days,
+                         required=everyone, resolved=resolved)
+    explain = build_explain(reason, marks=marks, days=days, people=people,
+                            windows=windows, probe_floor=probe_floor,
+                            probe_short=probe_short, required=everyone,
+                            resolved=resolved, min_hours=body.min_hours,
+                            day_start=body.day_start, day_end=body.day_end)
     return {
         "ok": True,
         "windows": windows_out,
         "text": texts,
+        "reason": reason,
+        "explain": explain,
         "people": people,
         "unknown": [{"id": pid, "name": people.get(pid, str(pid))} for pid in unknown_ids],
         "resolved": resolved,
@@ -503,7 +606,9 @@ def schedule_slots(body: SlotsIn,
                  "days": len(days), "min_hours": body.min_hours,
                  "participants": len(people),
                  "cells": len(cells), "events": events_used,
-                 "blocked_hours": blocked},
+                 "blocked_hours": blocked,
+                 "marked": explain["counts"]["confirmed"],
+                 "unknown": explain["counts"]["unknown"]},
     }
 
 
@@ -1076,6 +1181,8 @@ class WebAppSlotsIn(core.ApiIn):
     # Тип события задаёт строгость окна (docs/architecture/42). Экран присылает
     # его всегда; по умолчанию — репетиция как самый частый случай.
     policy: str | None = None
+    # Режим экрана: весь состав (all) или окна большинства (max_free) — §9.1
+    mode: Literal["all", "max_free"] = "all"
 
 
 
@@ -1096,6 +1203,7 @@ def webapp_slots_find(body: WebAppSlotsIn, who: dict = Depends(core.webapp_actor
                                     optional_participants=body.optional,
                                     date_from=body.date_from, date_to=body.date_to,
                                     min_hours=body.min_hours, limit=8,
+                                    mode=body.mode,
                                     policy=kind), who=viewer)
     return result
 
