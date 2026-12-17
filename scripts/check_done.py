@@ -14,18 +14,27 @@
 Шаги идут в фиксированном порядке, каждый — отдельная строка отчёта:
 
   1. ruff check .
-  2. scripts/check_action_matrix.py  — отчёт 121 не разошёлся с docs/19 и docs/20
-  3. pytest -q                       — unit + integration на поднятом Postgres
-  4. tests/webapp --browser chromium — только в полном прогоне (`--full` по умолчанию)
-  5. scripts/check_invariants.py
-  6. scripts/check_registers.py
-  7. scripts/check_deadcode.py
-  8. scripts/check_settings.py
-  9. scripts/check_kanban_cards.py   — если задан HERMES_KANBAN_TASK или `--board`
+  2. mypy                            — типы чистых модулей, тот же прогон, что CI-джоб `types`
+  3. scripts/check_action_matrix.py  — отчёт 121 не разошёлся с docs/19 и docs/20
+  4. pytest -q                       — unit + integration на поднятом Postgres
+  5. tests/webapp --browser chromium — только в полном прогоне (`--full` по умолчанию)
+  6. scripts/check_invariants.py
+  7. scripts/check_registers.py
+  8. scripts/check_deadcode.py
+  9. scripts/check_settings.py
+ 10. scripts/check_kanban_cards.py   — если задан HERMES_KANBAN_TASK или `--board`
+
+Шаг типов стоит в гейте потому, что CI-джоб `types` был единственным местом, где
+`mypy --strict` вообще запускался: ветка E14 прошла весь локальный гейт и покраснела
+на `types` только после мержа в `main` (карта t_65ea2506). `mypy` вызывается без
+аргументов — список модулей и строгость берутся из `pyproject.toml` `[tool.mypy]`,
+то есть из того же места, что в CI, и второго списка модулей не появляется. Если
+`mypy` в окружении нет, шаг говорит об этом одной строкой и краснеет, а не выдаёт
+трейсбек.
 
 Единственное разрешённое сокращение — `--quick`: он пропускает только браузерные шаги
-и пишет это в итоговой строке явно. Флага «только unit» нет: integration-тесты входят
-в шаг 2 всегда.
+и пишет это в итоговой строке явно. Шаг типов не браузерный и в `--quick` остаётся.
+Флага «только unit» нет: integration-тесты входят в шаг `pytest` всегда.
 
 Границы: скрипт не поднимает Postgres, не накатывает миграции, не делает git-операций
 и не правит файлы. Логику проверок не дублирует — только вызывает готовые скрипты
@@ -59,12 +68,18 @@ PYTEST = ("-m", "pytest", "-p", "no:warnings", "-o", "addopts=", "-q")
 
 @dataclass(frozen=True)
 class Step:
-    """Шаг гейта: имя для отчёта, человеческий заголовок и готовая команда."""
+    """Шаг гейта: имя для отчёта, человеческий заголовок и готовая команда.
+
+    `requires` — модули, без которых шаг бессмысленен (например, `mypy`). Проверяются
+    до запуска, чтобы отсутствие зависимости в окружении звучало одной строкой, а не
+    трейсбеком `ModuleNotFoundError` из недр самого инструмента.
+    """
 
     key: str
     title: str
     command: tuple[str, ...]
     env: tuple[tuple[str, str], ...] = ()
+    requires: tuple[str, ...] = ()
 
     def environment(self, base: dict[str, str] | None = None) -> dict[str, str]:
         env = dict(os.environ if base is None else base)
@@ -170,6 +185,14 @@ def gate_steps(
     root = project or ROOT
     steps = [
         Step("ruff", "ruff check .", (exe, "-m", "ruff", "check", ".")),
+        # Типы чистых модулей (CI-джоб `types`). До этой правки `mypy` запускался
+        # только в облаке: ветка E14 прошла весь локальный гейт и весь tests/webapp,
+        # а после мержа в main CI покраснел на `types` — три ошибки в subject.py и
+        # window_policy.py (карта t_65ea2506). Аргументов у шага нет намеренно:
+        # список файлов и strict живут в pyproject.toml [tool.mypy], как в CI,
+        # и второй список в гейте разойтись с CI не может.
+        Step("mypy", "mypy --strict (чистые модули)", (exe, "-m", "mypy"),
+             requires=("mypy",)),
         # Матрица 121 — отчёт, сгенерированный из docs/19 и docs/20. Без шага в гейте
         # она разъезжается с источниками молча: так и случилось 04.11–18.11 (карта
         # t_7af794fc). Флаг --write здесь не передаётся: гейт проверяет, а не правит.
@@ -226,6 +249,8 @@ def summarize(key: str, output: str, code: int) -> str:
         return ""
     if key == "ruff":
         return "ruff чисто"
+    if key == "mypy":
+        return "типы OK"
     if key == "pytest":
         passed, skipped = parse_pytest(output)
         return f"pytest {passed} passed/{skipped} skipped"
@@ -246,9 +271,40 @@ def summarize(key: str, output: str, code: int) -> str:
     return f"{key} OK"
 
 
+def missing_requirement(step: Step) -> str | None:
+    """Первый отсутствующий модуль шага — причиной одной строкой, а не трейсбеком.
+
+    `python -m mypy` без установленного mypy печатает `ModuleNotFoundError` и код 1:
+    гейт красный, но по выводу не видно, что дело в окружении, а не в типах. Проба
+    короткая и без побочных действий — только `import`.
+    """
+    for module in step.requires:
+        try:
+            probe = subprocess.run(
+                [step.command[0], "-c", f"import {module}"],
+                env=step.environment(),
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+        except FileNotFoundError:
+            return None     # нет самого интерпретатора — это отчёт run_step (код 127)
+        except subprocess.TimeoutExpired:
+            return f"шаг требует {module}: проверка окружения не уложилась в 60 с"
+        if probe.returncode != 0:
+            return (f"шаг требует {module}: в окружении гейта его нет "
+                    f"({step.command[0]} -m pip install {module})")
+    return None
+
+
 def run_step(step: Step, root: Path | None = None, timeout: int = STEP_TIMEOUT) -> StepResult:
     """Запустить один шаг и запомнить код, время и вывод."""
     started = time.monotonic()
+    absent = missing_requirement(step)
+    if absent is not None:
+        return StepResult(key=step.key, title=step.title, code=1,
+                          seconds=time.monotonic() - started, output=absent)
     try:
         proc = subprocess.run(
             list(step.command),
@@ -323,7 +379,7 @@ def render_text(report: Report) -> str:
 
 def main(argv: list[str] | None = None, steps: list[Step] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Гейт «готово»: ruff, полный pytest, инварианты, реестры, deadcode")
+        description="Гейт «готово»: ruff, типы (mypy), полный pytest, инварианты, реестры, deadcode")
     parser.add_argument("--quick", action="store_true",
                         help="пропустить только браузерные тесты Mini App")
     parser.add_argument("--full", action="store_true",

@@ -118,7 +118,7 @@ env -u PYTHONPATH .venv/bin/python scripts/check_done.py
 ```
 
 Скрипт проходит проверки по порядку и печатает одну итоговую строку: либо
-«ГЕЙТ ЗЕЛЁНЫЙ: ruff чисто, pytest … passed/… skipped, инварианты OK, реестры OK,
+«ГЕЙТ ЗЕЛЁНЫЙ: ruff чисто, типы OK, pytest … passed/… skipped, инварианты OK, реестры OK,
 deadcode новых 0», либо «ГЕЙТ КРАСНЫЙ: шаг «…» упал» и последние 20 строк вывода.
 Падение останавливает прогон, но шаги, которые успели пройти, остаются в отчёте.
 Полный прогон включает браузерные тесты Mini App; `--quick` пропускает только их
@@ -135,6 +135,13 @@ integration-тесты входят в шаг `pytest` всегда. `--json` �
 - [ ] `SVOI_WEBAPP_TESTS=1 .venv/bin/python -m pytest tests/webapp -q --browser chromium` — зелёный,
       если правка касалась страниц Mini App
 - [ ] `.venv/bin/ruff check .` — чисто
+- [ ] `.venv/bin/python -m mypy` — чистые модули без ошибок типов; аргументов у шага нет:
+      список файлов и `strict` берутся из `pyproject.toml` `[tool.mypy]`, то есть ровно
+      тот прогон, что в CI-джобе `types`. До 17.12.2026 этого шага в гейте не было, и
+      зелёный локальный прогон говорил о типах только то, что их никто не проверял:
+      ветка E14 прошла гейт целиком, а после мержа в `main` CI покраснел на `types`
+      (карта t_65ea2506). Если `mypy` в окружении нет, шаг называет это одной строкой
+      и краснеет, а не выдаёт `ModuleNotFoundError`
 - [ ] `python scripts/check_deadcode.py` — новых находок мёртвого кода нет
 - [ ] `python scripts/check_kanban_cards.py` — у карт в работе есть описание
 - [ ] хук установлен: `git config --get core.hooksPath` печатает `.githooks` — иначе ruff
