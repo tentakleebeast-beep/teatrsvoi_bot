@@ -269,24 +269,26 @@ def find_policy_windows(marks: Marks,
             present, joining, absent, unknown = [], [], [], []
 
             for pid in required:
-                place = _person_place(marks, pid, day, start, starts[pid], policy,
+                begin = starts[pid]
+                place = _person_place(marks, pid, day, start, begin, policy,
                                       optional=False)
                 if place == "present":
                     present.append(pid)
-                elif place == "joining":
-                    joining.append((pid, starts[pid]))
+                elif place == "joining" and begin is not None:
+                    joining.append((pid, begin))
                 elif place == "absent":
                     absent.append(pid)
                 else:
                     unknown.append(pid)
 
             for pid in optional:
-                place = _person_place(marks, pid, day, start, starts[pid], policy,
+                begin = starts[pid]
+                place = _person_place(marks, pid, day, start, begin, policy,
                                       optional=True)
                 if place == "present":
                     present.append(pid)
-                elif place == "joining":
-                    joining.append((pid, starts[pid]))
+                elif place == "joining" and begin is not None:
+                    joining.append((pid, begin))
                 elif place == "absent":
                     absent.append(pid)
                 else:

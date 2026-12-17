@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 # --- ключевые слова ---------------------------------------------------------
@@ -67,7 +68,7 @@ def _event_close(left: str, right: str, stem: int = 4) -> bool:
     return left[:stem] == right[:stem]
 
 
-def _is_noise(token: str, words) -> bool:
+def _is_noise(token: str, words: Iterable[str]) -> bool:
     """Слово из закрытого списка (даты, тип события) — не субъект запроса."""
     return any(_event_close(token, word) for word in words)
 
