@@ -68,17 +68,37 @@ def _next_date(weekday: int, today: date | None = None) -> date:
     return current + timedelta(days=delta)
 
 
-def _can_move(plan: dict, who: dict) -> bool:
-    """Можно ли переносить событие: создатель или администратор (FR-D19).
+def _can_change(conn, plan: dict, who: dict) -> bool:
+    """Можно ли менять событие: администратор, создатель или педагог этого тренинга.
 
-    Одна функция на два ответа — `POST /tools/events/move` и карточку события
-    (190 §3.3): кнопка «Перенести» не может появиться там, где перенос получит 403.
-    Ролевая правка (`t_4d081225`) меняет это правило в одном месте.
+    Одна функция на три ответа — `POST /tools/events/move`, `POST /tools/events/cancel`
+    и флаг `editable` карточки события (190 §3.3): кнопка «Перенести» не может
+    появиться там, где эндпоинт ответит 403. Правило закреплено решением владельца
+    V-142/V-143 (`docs/development/202` §3): организатор — своё, администратор —
+    любое, педагог — свой тренинг.
+
+    «Свой тренинг» (D1.1) — это тренинг своей дисциплины, а не «я в списке»:
+    в состав попадают и ученики. Если дисциплина у тренинга не названа, опоры на
+    дисциплину нет, и правило отступает к составу события — с тем же
+    предупреждением `discipline_missing`, которое уже отдаёт `_staff_by_rules`.
     """
     caps = who.get("caps") or []
     roles = who.get("roles") or []
     is_admin = "*" in caps or "admin" in roles
-    return plan.get("created_by") == who.get("id") or is_admin
+    if is_admin or plan.get("created_by") == who.get("id"):
+        return True
+    # Ветка педагога имеет смысл только у роли `master`: у `troupe` нет
+    # `schedule.write`, и до этой функции её запрос не доходит.
+    if "master" not in roles or plan.get("kind") != "training":
+        return False
+    discipline = plan.get("discipline_id")
+    if discipline:
+        # `event_plan.discipline_id` — id строки `discipline`, а `teacher_disciplines`
+        # отдаёт коды: сравниваем по коду, не по числу.
+        row = conn.execute("select code from discipline where id = %s", (discipline,)).fetchone()
+        code = row["code"] if row is not None else None
+        return code is not None and code in core.teacher_disciplines(conn, who["id"])
+    return who.get("id") in list(plan.get("participant_ids") or [])
 
 
 
@@ -957,7 +977,7 @@ def events_cancel(body: EventCancelIn,
         if plan is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "event_not_found")
 
-        if not _can_move(plan, who):
+        if not _can_change(conn, plan, who):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not_your_event")
 
         if plan["status"] == "cancelled":
@@ -1049,7 +1069,7 @@ def events_move(body: EventMoveIn,
         if plan is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "event_not_found")
 
-        if not _can_move(plan, who):
+        if not _can_change(conn, plan, who):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not_your_event")
         if plan["status"] == "cancelled":
             raise HTTPException(status.HTTP_409_CONFLICT, "event_cancelled")

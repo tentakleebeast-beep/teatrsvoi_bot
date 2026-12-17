@@ -62,6 +62,12 @@ def _add_person(chat_id: int, name: str) -> int:
                      "(participant_id, capability, allowed, reason) "
                      "values (%s, 'schedule.read.all', true, 'тест сверки') "
                      "on conflict do nothing", (row[0],))
+        # Сверка без `dry_run` чистит черновики — это запись, поэтому с 202 §7 п.2
+        # `refresh` требует `schedule.write` дополнительно к чтению расписания.
+        conn.execute("insert into participant_capability_override "
+                     "(participant_id, capability, allowed, reason) "
+                     "values (%s, 'schedule.write', true, 'тест сверки: прогон без dry_run') "
+                     "on conflict do nothing", (row[0],))
     return row[0]
 
 

@@ -2825,7 +2825,7 @@ def webapp_event_card_stand(request: Request, calendar: str = "read",
     if denied is not None:
         return denied
     if (request.headers.get(ROLE_HEADER) or "").strip().lower() == "participant":
-        return JSONResponse({"detail": "Календарь смотрит организатор и педагог."},
+        return JSONResponse({"detail": "Календарь закрыт: нет права на расписание."},
                             status_code=403)
     if event_id == "missing-1":
         return JSONResponse({"code": "event_not_found", "detail": "События нет."},
@@ -2842,7 +2842,7 @@ def webapp_events_list_stand(request: Request, calendar: str = "read",
         return denied
     if (request.headers.get(ROLE_HEADER) or "").strip().lower() in NO_SCHEDULE_READ_ROLES:
         return JSONResponse({"code": "capability_required",
-                             "detail": "Календарь смотрит организатор и педагог."},
+                             "detail": "Календарь закрыт: нет права на расписание."},
                             status_code=403)
     page = (request.query_params.get("page_token") or "").strip()
     if page:
@@ -2940,7 +2940,7 @@ def google_freshness_stand(request: Request):
         return denied
     if (request.headers.get(ROLE_HEADER) or "").strip().lower() in NO_SCHEDULE_READ_ROLES:
         return JSONResponse({"code": "capability_required",
-                             "detail": "Календарь смотрит организатор и педагог."},
+                             "detail": "Календарь закрыт: нет права на расписание."},
                             status_code=403)
     stale = (request.headers.get("x-svoi-fresh") or "").strip().lower() == "stale"
     error = (request.headers.get("x-svoi-fresh") or "").strip().lower() == "error"
@@ -2958,7 +2958,7 @@ async def google_refresh_stand(request: Request):
         return denied
     if (request.headers.get(ROLE_HEADER) or "").strip().lower() in NO_SCHEDULE_READ_ROLES:
         return JSONResponse({"code": "capability_required",
-                             "detail": "Календарь смотрит организатор и педагог."},
+                             "detail": "Календарь закрыт: нет права на расписание."},
                             status_code=403)
     body = await request.json()
     REFRESH_CALLS.append(body)

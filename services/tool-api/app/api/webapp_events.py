@@ -18,8 +18,8 @@
    `/tools/calendar/events`) не меняются: это другие адреса.
 2. Пустое поле отдаётся `null`, а не пустой строкой: экран по этому правилу
    не рисует строку (190 §3.2).
-3. `editable` — результат `events._can_move`, той же функции, что проверяет
-   перенос: карточка не покажет кнопку, которая получит 403 (§3.3).
+3. `editable` — результат `events._can_change`, той же функции, что проверяет
+   перенос и отмену: карточка не покажет кнопку, которая получит 403 (§3.3).
 4. Читает `schedule.read.all`, настраивает типы `calendar.write`; отказ — словами.
 5. Перекраска пишет только в календарь своего режима и только события изменённых
    типов; `apply: "new"` не делает ни одного пишущего вызова (§6.5).
@@ -148,7 +148,8 @@ def _plan_of(conn, event: dict) -> dict | None:
         return None
     return conn.execute(
         "select id, title, kind, status, starts_at, ends_at, location, created_by, "
-        "gcal_event_id from event_plan where id = %s", (int(raw),)).fetchone()
+        "discipline_id, participant_ids, gcal_event_id from event_plan where id = %s",
+        (int(raw),)).fetchone()
 
 
 def _resolve_kind(conn, private: dict, summary: str | None) -> dict:
@@ -166,7 +167,7 @@ def webapp_event_card(calendar: str | None = None, event_id: str | None = None,
     """Карточка события любого происхождения (190 §3).
 
     Право `schedule.read.all` — то же, что у списка календаря: карточка показывает
-    расписание, а не личные данные. `editable` решает `events._can_move`.
+    расписание, а не личные данные. `editable` решает `events._can_change`.
     С V-132 право есть и у роли `troupe`: актёр видит расписание студии, а запись
     (`editable`) по-прежнему решает `schedule.write`.
     """
@@ -207,6 +208,10 @@ def webapp_event_card(calendar: str | None = None, event_id: str | None = None,
                     creator = {"id": row["id"], "name": row["display_name"]}
         plan_status = plan["status"] if plan is not None else None
         plan_created_by = plan["created_by"] if plan is not None else None
+        # Ветку «педагог» считаем здесь: `_editable` зовётся после блока `with conn`
+        # и соединения не имеет, а педагог своего тренинга — часть того же правила,
+        # что создатель и администратор (202 §3, V-142/V-143).
+        can_change = events_api._can_change(conn, plan, viewer) if plan is not None else False
         # Личное время участия (V-134): у людского события строки в базе нет,
         # поэтому и состава нет — карточка просто не покажет строку.
         participation = (events_api._participation(conn, plan["id"], plan["starts_at"],
@@ -223,7 +228,7 @@ def webapp_event_card(calendar: str | None = None, event_id: str | None = None,
     cancelled = str(event.get("status") or "") == "cancelled"
     has_marker = str(private.get(PROP_EVENT_ID) or "").strip().isdigit()
     editable, reason = _editable(has_marker, plan_status, plan_created_by, calendar,
-                                 cancelled, viewer)
+                                 cancelled, can_change)
     # Своё время видит и актёр без записи; чужое — только с `schedule.write` (V-134).
     shared, mine = events_api._split_participation(participation, viewer.get("caps"),
                                                    viewer.get("id"))
@@ -256,8 +261,13 @@ def webapp_event_card(calendar: str | None = None, event_id: str | None = None,
 
 
 def _editable(has_marker: bool, plan_status: str | None, plan_created_by: int | None,
-              calendar: str, cancelled: bool, viewer: dict) -> tuple[bool, str | None]:
-    """Правило §3.3 в одном месте: первая подходящая причина отказа и есть ответ."""
+              calendar: str, cancelled: bool, can_change: bool) -> tuple[bool, str | None]:
+    """Правило §3.3 в одном месте: первая подходящая причина отказа и есть ответ.
+
+    `can_change` — уже посчитанный ответ `events._can_change` (создатель,
+    администратор или педагог своего тренинга); здесь остаются только причины,
+    которые от права не зависят и проверяются раньше него.
+    """
     if cancelled:
         return False, "cancelled"
     if not has_marker:
@@ -268,7 +278,7 @@ def _editable(has_marker: bool, plan_status: str | None, plan_created_by: int | 
         return False, "live_calendar"
     if plan_status is None or plan_created_by is None:
         return False, "plan_missing"       # маркер бота есть, строки в расписании нет
-    if not events_api._can_move({"created_by": plan_created_by}, viewer):
+    if not can_change:
         return False, "not_your_event"
     return True, None
 
@@ -287,7 +297,7 @@ def webapp_events_list(calendar: str | None = None, from_: str | None = Query(de
     потому что ему нужно и окно назад, и страницы, и `plan_id` строки.
     """
     core._webapp_require(who, "schedule.read.all",
-                         deny_text="Календарь смотрит организатор и педагог.")
+                         deny_text="Календарь закрыт: нет права на расписание.")
     calendar = _calendar_name(calendar)
     time_from, time_to = _window(from_, to)
     if not 1 <= int(limit) <= MAX_LIMIT:
