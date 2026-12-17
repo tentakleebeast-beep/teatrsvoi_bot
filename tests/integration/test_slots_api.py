@@ -72,13 +72,17 @@ def test_человек_без_данных_в_списке_неизвестны
     with psycopg.connect(_test_dsn()) as conn:
         a = _person(conn, 880005, "Пятый Тест")
         b = _person(conn, 880006, "Шестой Тест")
+        # третий свободен: порог §4.5 требует подтверждённых не меньше двух
+        # (ответ владельца V-139, docs/development/201 §4.5, §11.2)
+        c = _person(conn, 880016, "Третий Свободный")
         for hour in range(18, 21):
             _mark(conn, a, "2026-11-26", [hour])
+            _mark(conn, c, "2026-11-26", [hour])
         _mark(conn, b, "2026-11-26", [9], is_free=False)     # отметился только утром
         conn.commit()
 
     body = client.post("/tools/schedule/slots", headers=auth, json={
-        "participants": [a, b], "date_from": "2026-11-26", "date_to": "2026-11-26",
+        "participants": [a, b, c], "date_from": "2026-11-26", "date_to": "2026-11-26",
         "min_hours": 2}).json()
     assert body["windows"], "отсутствие вечерних отметок не должно убивать окно"
     names = [item["name"] for item in body["unknown"]]
@@ -125,8 +129,11 @@ def test_нужно_право_schedule_slots(client, auth):
 def test_все_действующие_если_список_не_задан(client, auth):
     with psycopg.connect(_test_dsn()) as conn:
         a = _person(conn, 880008, "Восьмой Тест")
+        # второй отметившийся нужен порогу §4.5 (V-139): один из двух не окно
+        b = _person(conn, 880018, "Восьмой Второй")
         for hour in range(19, 22):
             _mark(conn, a, "2026-11-28", [hour])
+            _mark(conn, b, "2026-11-28", [hour])
         conn.commit()
 
     body = client.post("/tools/schedule/slots", headers=auth, json={
@@ -138,8 +145,10 @@ def test_все_действующие_если_список_не_задан(cli
 def test_люди_в_pending_участвуют_в_расчёте(client, auth):
     with psycopg.connect(_test_dsn()) as conn:
         a = _person(conn, 880009, "Девятый Тест")
+        b = _person(conn, 880019, "Девятый Второй")
         for hour in range(19, 22):
             _mark(conn, a, "2026-11-29", [hour])
+            _mark(conn, b, "2026-11-29", [hour])
         conn.execute("update participant set status = 'pending' where id = %s", (a,))
         conn.commit()
 
@@ -187,17 +196,21 @@ def test_субъект_по_тексту_с_ролью(client, auth):
             "insert into project (name, kind, status) values ('Тестовый спектакль','show','active') "
             "returning id").fetchone()[0]
         actor = _person(conn, 890010, "Актриса Тест")
+        partner = _person(conn, 890011, "Партнёр Тест")
         conn.execute("""insert into person_alias (participant_id, alias, alias_kind, project_id)
                         values (%s, 'Героиня', 'role', %s)""", (actor, project))
+        conn.execute("""insert into person_alias (participant_id, alias, alias_kind, project_id)
+                        values (%s, 'Злодей', 'role', %s)""", (partner, project))
         for hour in range(19, 22):
             _mark(conn, actor, "2026-12-02", [hour])
+            _mark(conn, partner, "2026-12-02", [hour])
         conn.commit()
 
     body = client.post("/tools/schedule/slots", headers=auth, json={
-        "text": "найди окна для Героини в Тестовом спектакле",
+        "text": "найди окна для Героини и Злодея в Тестовом спектакле",
         "date_from": "2026-12-02", "date_to": "2026-12-02", "min_hours": 2}).json()
     assert body["resolved"]["mode"] == "subset"
-    assert body["resolved"]["participant_ids"] == [actor]
+    assert sorted(body["resolved"]["participant_ids"]) == sorted([actor, partner])
     assert body["windows"]
 
 
@@ -407,3 +420,164 @@ def test_дорога_два_часа_сдвигает_окно(client, auth):
     assert body["windows"], "окно должно найтись"
     # местный на месте с 18:00, дальнему ехать два часа — окно с 20:00
     assert body["windows"][0]["from_hour"] == 20, "дорога 120 минут сдвигает начало на 2 часа"
+
+
+# --- причина пустого ответа и состав окна (FR-D5, спека 201 §4.5, §5, §6) ---
+
+def test_неотметившиеся_не_убивают_окно(client, auth):
+    """FR-D5: пять человек без отметок — unknown, окно политики есть (спека 201 §4)."""
+    with psycopg.connect(_test_dsn()) as conn:
+        people = [_person(conn, 881000 + i, f"Срез Явка{i}") for i in range(7)]
+        for pid in people:
+            _mark(conn, pid, "2026-12-16", list(range(21, 24)))
+        silent = [_person(conn, 881100 + i, f"Срез Молчит{i}") for i in range(5)]
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "policy": "rehearsal", "participants": people + silent,
+        "date_from": "2026-12-16", "date_to": "2026-12-16", "min_hours": 2}).json()
+    assert body["windows"], "молчащие не должны убивать окно"
+    first = body["windows"][0]
+    assert set(first["unknown"]) == set(silent)
+    assert first["confirmed"] == 7 and first["required"] == 12
+    assert first["conditional"] is False
+
+
+def test_пустой_ответ_называет_причину(client, auth):
+    """FR-D5: все заняты — all_busy, имена в blockers, текст непуст (§5)."""
+    with psycopg.connect(_test_dsn()) as conn:
+        a = _person(conn, 881200, "Занят Первый")
+        b = _person(conn, 881201, "Занят Второй")
+        for pid in (a, b):
+            _mark(conn, pid, "2026-12-17", list(range(8, 24)), is_free=False)
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "policy": "rehearsal", "participants": [a, b], "date_from": "2026-12-17",
+        "date_to": "2026-12-17", "min_hours": 2}).json()
+    assert body["windows"] == []
+    assert body["reason"] == "all_busy"
+    assert body["explain"]["text"], "пустой ответ обязан объяснить себя словами"
+    names = [item["name"] for item in body["explain"]["blockers"]]
+    assert names, "блокеры — кто занят"
+    assert body["explain"]["blockers"][0]["busy_hours"] >= 1
+    assert "Свободного часа нет" in body["explain"]["text"][0]
+
+
+def test_причина_no_marks(client, auth):
+    """FR-D5: диапазон без отметок — no_marks (§5.1)."""
+    with psycopg.connect(_test_dsn()) as conn:
+        a = _person(conn, 881210, "Без Отметок")
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "policy": "rehearsal", "participants": [a], "date_from": "2026-12-18",
+        "date_to": "2026-12-18", "min_hours": 2}).json()
+    assert body["windows"] == []
+    assert body["reason"] == "no_marks"
+    assert "не отметился никто" in body["explain"]["text"][0]
+
+
+def test_окно_несёт_состав_и_знаменатель(client, auth):
+    """FR-D5: confirmed + absent + unknown = required в каждом окне (§6.1)."""
+    with psycopg.connect(_test_dsn()) as conn:
+        people = [_person(conn, 881300 + i, f"Состав Свобод{i}") for i in range(3)]
+        busy = _person(conn, 881310, "Состав Занят")
+        for pid in people:
+            _mark(conn, pid, "2026-12-19", list(range(18, 23)))
+        _mark(conn, busy, "2026-12-19", list(range(8, 24)), is_free=False)
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "policy": "training", "participants": people + [busy],
+        "date_from": "2026-12-19", "date_to": "2026-12-19", "min_hours": 2}).json()
+    assert body["windows"], "тренинг без одного человека возможен"
+    for window in body["windows"]:
+        assert window["confirmed"] + len(window["absent"]) + len(window["unknown"]) \
+            == window["required"]
+        for field in ("present", "joining", "absent", "unknown",
+                      "confirmed", "required", "conditional"):
+            assert field in window
+
+
+def test_max_free_отдаёт_окна_с_составом(client, auth):
+    """FR-D5: режим max_free отдаёт окна с составом и hours с total/unknown (§7)."""
+    with psycopg.connect(_test_dsn()) as conn:
+        people = [_person(conn, 881400 + i, f"Большинство{i}") for i in range(4)]
+        for pid in people:
+            _mark(conn, pid, "2026-12-20", list(range(19, 23)))
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "mode": "max_free", "date_from": "2026-12-20", "date_to": "2026-12-20",
+        "min_hours": 2}).json()
+    assert body["mode"] == "max_free"
+    assert body["windows"], "ядро из четырёх — окно"
+    first = body["windows"][0]
+    assert first["confirmed"] >= 2 and first["required"] >= first["confirmed"]
+    assert body["hours"] and "total" in body["hours"][0] and "unknown" in body["hours"][0]
+
+
+def test_субъект_не_понят_помечен(client, auth):
+    """V-140: непонятая фраза — explicit=false, subject_assumed, текст про труппу."""
+    with psycopg.connect(_test_dsn()) as conn:
+        a = _person(conn, 881500, "Труппа Первый")
+        b = _person(conn, 881501, "Труппа Второй")
+        for pid in (a, b):
+            _mark(conn, pid, "2026-12-21", list(range(18, 23)))
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "text": "окна для репетиции на следующей неделе для Марата",
+        "date_from": "2026-12-21", "date_to": "2026-12-21", "min_hours": 2}).json()
+    assert body["resolved"]["explicit"] is False
+    assert body["reason"] == "subject_assumed"
+    assert body["explain"]["text"][0].startswith("Считал по всей труппе")
+    assert "следующей" in body["resolved"]["date_words"]
+
+
+def test_окно_на_половине_помечено_условным(client, auth):
+    """V-141: половина неотметившихся — окно есть и помечено условным."""
+    with psycopg.connect(_test_dsn()) as conn:
+        free_people = [_person(conn, 881600 + i, f"Половина Свобод{i}") for i in range(6)]
+        silent = [_person(conn, 881700 + i, f"Половина Молчит{i}") for i in range(6)]
+        for pid in free_people:
+            _mark(conn, pid, "2026-12-22", list(range(20, 24)))
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "policy": "rehearsal", "participants": free_people + silent,
+        "date_from": "2026-12-22", "date_to": "2026-12-22", "min_hours": 2}).json()
+    assert body["windows"], "подтверждена половина — окно видно"
+    assert body["windows"][0]["conditional"] is True
+
+    with psycopg.connect(_test_dsn()) as conn:
+        one_more = _person(conn, 881620, "Половина Седьмой")
+        _mark(conn, one_more, "2026-12-23", list(range(20, 24)))
+        for pid in free_people:
+            _mark(conn, pid, "2026-12-23", list(range(20, 24)))
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "policy": "rehearsal", "participants": free_people + [one_more] + silent,
+        "date_from": "2026-12-23", "date_to": "2026-12-23", "min_hours": 2}).json()
+    assert body["windows"], "семь подтвердивших из двенадцати — окно видно"
+    assert body["windows"][0]["conditional"] is False
+
+
+def test_окно_ниже_порога_даёт_причину(client, auth):
+    """V-139: подтверждено 5 из 12 — пусто с причиной too_few_present."""
+    with psycopg.connect(_test_dsn()) as conn:
+        free_people = [_person(conn, 881800 + i, f"Порог Свобод{i}") for i in range(5)]
+        silent = [_person(conn, 881900 + i, f"Порог Молчит{i}") for i in range(7)]
+        for pid in free_people:
+            _mark(conn, pid, "2026-12-24", list(range(20, 24)))
+        conn.commit()
+
+    body = client.post("/tools/schedule/slots", headers=auth, json={
+        "policy": "rehearsal", "participants": free_people + silent,
+        "date_from": "2026-12-24", "date_to": "2026-12-24", "min_hours": 2}).json()
+    assert body["windows"] == [], "пять из двенадцати — не окно"
+    assert body["reason"] == "too_few_present"
+    assert body["explain"]["text"]
+    assert "5 из 12" in body["explain"]["text"][0]

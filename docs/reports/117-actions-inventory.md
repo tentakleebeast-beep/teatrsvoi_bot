@@ -93,20 +93,20 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/tools/agent/propose` | `services/tool-api/app/api/agent_confirm.py:73` | чат: agent_propose | любой активный | test_agent_confirm.py | — |
 | POST `/tools/assistant/ask` | `services/tool-api/app/api/admin.py:637` | чат: on_text | любой активный | test_cm09_assistant.py, test_gateway_avail_text.py | — |
 | GET `/tools/audit/recent` | `services/tool-api/app/api/admin.py:136` | чат: panel_audit | audit.view | test_admin_panel.py, test_budget_idempotent.py, test_cm01_login.py | — |
-| POST `/tools/availability/commit` | `services/tool-api/app/api/schedule.py:549` | чат: av_save | schedule.availability.self | test_availability_summary.py, test_availability_week.py, test_cm02_availability.py (+4) | — |
-| POST `/tools/availability/parse` | `services/tool-api/app/api/schedule.py:516` | чат: busy_card | любой активный | test_cm02_availability.py, test_gateway_avail_text.py | — |
-| POST `/tools/availability/parse-interval` | `services/tool-api/app/api/schedule.py:527` | чат: av_time_text | любой активный | test_gateway_avail_escape.py | — |
-| POST `/tools/availability/reconcile` | `services/tool-api/app/api/schedule.py:1544` | — | schedule.availability.self (в теле — schedule.write) | test_availability_sheet.py | проверка права в теле обработчика (через «*»); никто не зовёт |
-| POST `/tools/availability/sheet` | `services/tool-api/app/api/schedule.py:1290` | — | schedule.availability.self | test_availability_sheet.py | никто не зовёт |
-| GET `/tools/availability/sheet/mismatches` | `services/tool-api/app/api/schedule.py:1501` | — | schedule.availability.self | test_availability_sheet.py | никто не зовёт |
-| GET `/tools/availability/summary` | `services/tool-api/app/api/schedule.py:571` | чат: answer_schedule | schedule.read.all | test_availability_summary.py, test_cm02_availability.py, test_smoke_fixes.py (+1) | — |
-| GET `/tools/availability/template` | `services/tool-api/app/api/schedule.py:952` | чат: _week_view, week_text | schedule.availability.self | test_availability_week.py, test_gateway_avail_parity.py | — |
-| POST `/tools/availability/template` | `services/tool-api/app/api/schedule.py:967` | чат: _week_view, week_text | schedule.availability.self | test_availability_week.py, test_gateway_avail_parity.py | — |
-| POST `/tools/availability/template/apply` | `services/tool-api/app/api/schedule.py:1022` | чат: week_action | schedule.availability.self | test_availability_week.py, test_gateway_avail_parity.py | — |
-| POST `/tools/availability/template/from-week` | `services/tool-api/app/api/schedule.py:979` | чат: week_action | schedule.availability.self | test_availability_week.py, test_cm02_availability.py, test_gateway_avail_parity.py (+1) | — |
-| POST `/tools/availability/test-sheet` | `services/tool-api/app/api/schedule.py:1317` | — | admin.panel | test_google_test_sheet_api.py | никто не зовёт |
-| GET `/tools/availability/week` | `services/tool-api/app/api/schedule.py:742` | чат: av_save; скрипты: tool_read_availability | schedule.availability.self (в теле — participants.contact, schedule.read.all) | test_availability_sheet.py, test_availability_week.py, test_cm02_availability.py (+3) | проверка права в теле обработчика (через «*») |
-| POST `/tools/availability/week` | `services/tool-api/app/api/schedule.py:832` | чат: av_save; скрипты: tool_read_availability | schedule.availability.self | test_availability_sheet.py, test_availability_week.py, test_cm02_availability.py (+3) | — |
+| POST `/tools/availability/commit` | `services/tool-api/app/api/schedule.py:654` | чат: av_save | schedule.availability.self | test_availability_summary.py, test_availability_week.py, test_cm02_availability.py (+4) | — |
+| POST `/tools/availability/parse` | `services/tool-api/app/api/schedule.py:621` | чат: busy_card | любой активный | test_cm02_availability.py, test_gateway_avail_text.py | — |
+| POST `/tools/availability/parse-interval` | `services/tool-api/app/api/schedule.py:632` | чат: av_time_text | любой активный | test_gateway_avail_escape.py | — |
+| POST `/tools/availability/reconcile` | `services/tool-api/app/api/schedule.py:1652` | — | schedule.availability.self (в теле — schedule.write) | test_availability_sheet.py | проверка права в теле обработчика (через «*»); никто не зовёт |
+| POST `/tools/availability/sheet` | `services/tool-api/app/api/schedule.py:1398` | — | schedule.availability.self | test_availability_sheet.py | никто не зовёт |
+| GET `/tools/availability/sheet/mismatches` | `services/tool-api/app/api/schedule.py:1609` | — | schedule.availability.self | test_availability_sheet.py | никто не зовёт |
+| GET `/tools/availability/summary` | `services/tool-api/app/api/schedule.py:676` | чат: answer_schedule | schedule.read.all | test_availability_summary.py, test_cm02_availability.py, test_smoke_fixes.py (+1) | — |
+| GET `/tools/availability/template` | `services/tool-api/app/api/schedule.py:1057` | чат: _week_view, week_text | schedule.availability.self | test_availability_week.py, test_gateway_avail_parity.py | — |
+| POST `/tools/availability/template` | `services/tool-api/app/api/schedule.py:1072` | чат: _week_view, week_text | schedule.availability.self | test_availability_week.py, test_gateway_avail_parity.py | — |
+| POST `/tools/availability/template/apply` | `services/tool-api/app/api/schedule.py:1127` | чат: week_action | schedule.availability.self | test_availability_week.py, test_gateway_avail_parity.py | — |
+| POST `/tools/availability/template/from-week` | `services/tool-api/app/api/schedule.py:1084` | чат: week_action | schedule.availability.self | test_availability_week.py, test_cm02_availability.py, test_gateway_avail_parity.py (+1) | — |
+| POST `/tools/availability/test-sheet` | `services/tool-api/app/api/schedule.py:1425` | — | admin.panel | test_google_test_sheet_api.py | никто не зовёт |
+| GET `/tools/availability/week` | `services/tool-api/app/api/schedule.py:847` | чат: av_save; скрипты: tool_read_availability | schedule.availability.self (в теле — participants.contact, schedule.read.all) | test_availability_sheet.py, test_availability_week.py, test_cm02_availability.py (+3) | проверка права в теле обработчика (через «*») |
+| POST `/tools/availability/week` | `services/tool-api/app/api/schedule.py:937` | чат: av_save; скрипты: tool_read_availability | schedule.availability.self | test_availability_sheet.py, test_availability_week.py, test_cm02_availability.py (+3) | — |
 | POST `/tools/budget/commit` | `services/tool-api/app/api/budget.py:292` | чат: budget_confirm, confirm, form_save | budget.write | test_budget_idempotent.py, test_budget_recent_period.py, test_category_direction.py (+7) | — |
 | POST `/tools/budget/parse` | `services/tool-api/app/api/budget.py:530` | чат: parse_budget | любой активный | test_cm04_money.py, test_cm09_assistant.py, test_gateway_assign_dialog.py (+2) | — |
 | GET `/tools/budget/recent` | `services/tool-api/app/api/budget.py:441` | чат: panel_money, periods | budget.read | test_budget_idempotent.py, test_budget_recent_period.py, test_smoke_api_fixes.py | — |
@@ -167,7 +167,7 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/tools/profile/me` | `services/tool-api/app/api/people.py:191` | чат: intro_fill, intro_save, intro_start, profile_cmd | любой активный | test_availability_week.py, test_cm01_login.py, test_cm11_degradation.py (+4) | — |
 | GET `/tools/quota/me` | `services/tool-api/app/api/quota.py:86` | чат: answer_quota | любой активный | test_quota_me.py | — |
 | POST `/tools/route` | `services/tool-api/app/api/route.py:74` | чат: router_ask; скрипты: agent_eval, ask | любой активный | test_cm09_assistant.py, test_cm11_degradation.py, test_routes_contract.py (+1) | — |
-| POST `/tools/schedule/slots` | `services/tool-api/app/api/schedule.py:253` | чат: answer_slots | schedule.slots | test_agent_slots_tool.py, test_cm03_slots.py, test_gateway_slots_entry.py (+7) | — |
+| POST `/tools/schedule/slots` | `services/tool-api/app/api/schedule.py:262` | чат: answer_slots | schedule.slots | test_agent_slots_tool.py, test_cm03_slots.py, test_gateway_slots_entry.py (+7) | — |
 | GET `/tools/ui-texts` | `services/tool-api/app/api/webapp_api.py:202` | чат: ui_texts_cached | любой активный | нет | — |
 | GET `/tools/venues` | `services/tool-api/app/api/events.py:1282` | — | любой активный | test_venues_api.py | никто не зовёт |
 | GET `/webapp` | `services/tool-api/app/pages/routes.py:114` | Mini App: home, routes; чат: profile_cmd, run_menu_action; скрипты: build, build_screen_map, chat_entries, label_of, neighbor_counts, restore_dump, ui_review, ux_audit (по шаблону) | — | server.py, test_agent_features.py, test_miniapp_master_disciplines.py (+5) | экран Mini App: HTML без данных |
@@ -208,18 +208,18 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/webapp/admin/t/rights` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review | — | server.py, test_miniapp_hub.py, test_miniapp_rights_screen.py (+2) | раздел из реестра app/webapp.py:SECTIONS |
 | POST `/webapp/admin/tariff` | `services/tool-api/app/api/admin.py:1016` | Mini App: admin_dues, admin_people | сессия Mini App + budget.write | test_dues_admin_ui.py, test_webapp_admin_actions.py, test_webapp_admin_pages.py (+1) | право проверяется в теле обработчика, а не в зависимости: budget.write |
 | POST `/webapp/admin/unarchive` | `services/tool-api/app/api/admin.py:1446` | Mini App: admin_archive | сессия Mini App + participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+1) | право проверяется в теле обработчика, а не в зависимости: participants.manage |
-| GET `/webapp/assign` | `services/tool-api/app/pages/routes.py:301` | Mini App: misc_slots, routes; скрипты: ui_review | — | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | — |
-| POST `/webapp/assign` | `services/tool-api/app/api/events.py:1362` | Mini App: misc_slots, routes; скрипты: ui_review | сессия Mini App + schedule.write | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | право проверяется в теле обработчика, а не в зависимости: schedule.write |
+| GET `/webapp/assign` | `services/tool-api/app/pages/routes.py:301` | Mini App: misc_slots_result, routes; скрипты: ui_review | — | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | — |
+| POST `/webapp/assign` | `services/tool-api/app/api/events.py:1362` | Mini App: misc_slots_result, routes; скрипты: ui_review | сессия Mini App + schedule.write | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | право проверяется в теле обработчика, а не в зависимости: schedule.write |
 | POST `/webapp/auth` | `services/tool-api/app/api/webapp_api.py:35` | Mini App: webapp-shell.js; скрипты: issue_tokens | — | polls_helpers.py, server.py, test_admin_archive_chat.py (+45) | — |
-| POST `/webapp/availability/clear` | `services/tool-api/app/api/schedule.py:1679` | Mini App: week_marks, week_sheet_load, week_template | сессия Mini App | server.py, test_webapp_availability_clear.py, test_webapp_grid.py (+1) | — |
-| POST `/webapp/availability/sheet` | `services/tool-api/app/api/schedule.py:1298` | — | сессия Mini App | нет | никто не зовёт |
-| POST `/webapp/availability/sheet/load` | `services/tool-api/app/api/schedule.py:1488` | Mini App: week_sheet_load | сессия Mini App | server.py, test_webapp_sheet_load.py | — |
-| GET `/webapp/availability/sheet/preview` | `services/tool-api/app/api/schedule.py:1401` | Mini App: week_sheet_load | сессия Mini App | server.py, test_miniapp_sheet_load.py, test_webapp_sheet_load.py | — |
-| GET `/webapp/availability/template` | `services/tool-api/app/api/schedule.py:1121` | — | сессия Mini App | test_gateway_quiet_parity.py | никто не зовёт |
-| POST `/webapp/availability/template/apply` | `services/tool-api/app/api/schedule.py:1138` | Mini App: week_template | сессия Mini App | server.py, test_availability_week.py, test_webapp_week_page.py | — |
-| POST `/webapp/availability/template/from-week` | `services/tool-api/app/api/schedule.py:1129` | Mini App: week_template | сессия Mini App | server.py, test_availability_week.py, test_webapp_week_page.py | — |
-| GET `/webapp/availability/week` | `services/tool-api/app/api/schedule.py:1104` | Mini App: week_marks, week_sheet, week_sheet_load; чат: av_save | сессия Mini App | server.py, test_availability_week.py, test_gateway_quiet_parity.py (+4) | — |
-| POST `/webapp/availability/week` | `services/tool-api/app/api/schedule.py:1113` | Mini App: week_marks, week_sheet, week_sheet_load; чат: av_save | сессия Mini App | server.py, test_availability_week.py, test_gateway_quiet_parity.py (+4) | — |
+| POST `/webapp/availability/clear` | `services/tool-api/app/api/schedule.py:1787` | Mini App: week_marks, week_sheet_load, week_template | сессия Mini App | server.py, test_webapp_availability_clear.py, test_webapp_grid.py (+1) | — |
+| POST `/webapp/availability/sheet` | `services/tool-api/app/api/schedule.py:1406` | — | сессия Mini App | нет | никто не зовёт |
+| POST `/webapp/availability/sheet/load` | `services/tool-api/app/api/schedule.py:1596` | Mini App: week_sheet_load | сессия Mini App | server.py, test_webapp_sheet_load.py | — |
+| GET `/webapp/availability/sheet/preview` | `services/tool-api/app/api/schedule.py:1509` | Mini App: week_sheet_load | сессия Mini App | server.py, test_miniapp_sheet_load.py, test_webapp_sheet_load.py | — |
+| GET `/webapp/availability/template` | `services/tool-api/app/api/schedule.py:1229` | — | сессия Mini App | test_gateway_quiet_parity.py | никто не зовёт |
+| POST `/webapp/availability/template/apply` | `services/tool-api/app/api/schedule.py:1246` | Mini App: week_template | сессия Mini App | server.py, test_availability_week.py, test_webapp_week_page.py | — |
+| POST `/webapp/availability/template/from-week` | `services/tool-api/app/api/schedule.py:1237` | Mini App: week_template | сессия Mini App | server.py, test_availability_week.py, test_webapp_week_page.py | — |
+| GET `/webapp/availability/week` | `services/tool-api/app/api/schedule.py:1212` | Mini App: week_marks, week_sheet, week_sheet_load; чат: av_save | сессия Mini App | server.py, test_availability_week.py, test_gateway_quiet_parity.py (+4) | — |
+| POST `/webapp/availability/week` | `services/tool-api/app/api/schedule.py:1221` | Mini App: week_marks, week_sheet, week_sheet_load; чат: av_save | сессия Mini App | server.py, test_availability_week.py, test_gateway_quiet_parity.py (+4) | — |
 | POST `/webapp/boot` | `services/tool-api/app/api/webapp_api.py:100` | Mini App: layout, webapp-shell.js | — | test_miniapp_net_guard.py, test_webapp_boot.py | — |
 | GET `/webapp/broadcast` | `services/tool-api/app/pages/routes.py:167` | Mini App: routes; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_broadcast_rights.py, test_miniapp_broadcast.py (+3) | экран Mini App: HTML без данных |
 | GET `/webapp/categories` | `services/tool-api/app/api/budget.py:489` | Mini App: money_tx_script | сессия Mini App | server.py | — |
@@ -257,12 +257,12 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/webapp/folders/{folder_id}/delete` | `services/tool-api/app/api/files.py:939` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
 | POST `/webapp/folders/{folder_id}/rename` | `services/tool-api/app/api/files.py:927` | Mini App: files_tree | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
 | GET `/webapp/form-data` | `services/tool-api/app/api/webapp_api.py:151` | Mini App: admin_disciplines | сессия Mini App | server.py, test_master_role.py, test_webapp_search.py | — |
-| GET `/webapp/grid` | `services/tool-api/app/api/schedule.py:58` | Mini App: week_summary | сессия Mini App + schedule.read.all | server.py, test_cm10_reports.py, test_miniapp_system.py (+3) | право проверяется в теле обработчика, а не в зависимости: schedule.read.all |
+| GET `/webapp/grid` | `services/tool-api/app/api/schedule.py:61` | Mini App: week_summary | сессия Mini App + schedule.read.all | server.py, test_cm10_reports.py, test_miniapp_system.py (+3) | право проверяется в теле обработчика, а не в зависимости: schedule.read.all |
 | GET `/webapp/home` | `services/tool-api/app/pages/routes.py:82` | Mini App: events, kit, layout, person, polls_mine, routes, webapp-shell.js; чат: _show_open_card, ensure_menu_button, main, with_home; скрипты: build_screen_map, label_of, ui_review, ux_audit | — | server.py, test_agent_task.py, test_miniapp_home_loading.py (+8) | экран Mini App: HTML без данных |
 | GET `/webapp/home/data` | `services/tool-api/app/api/webapp_api.py:354` | Mini App: home, home_loading, home_tomorrow, money_script, money_tx, money_tx_rights, routes | сессия Mini App | server.py, test_broadcast_rights.py, test_cm08_miniapp.py (+8) | — |
 | GET `/webapp/logo.png` | `services/tool-api/app/api/webapp_api.py:74` | Mini App: home_loading | — | server.py, test_webapp_assets.py | — |
 | GET `/webapp/money` | `services/tool-api/app/pages/routes.py:107` | Mini App: layout, misc_dues, money_script, money_tx, money_tx_script, routes; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_cm08_miniapp.py, test_cm10_reports.py (+4) | экран Mini App: HTML без данных |
-| GET `/webapp/month-grid` | `services/tool-api/app/api/schedule.py:120` | Mini App: month | сессия Mini App + schedule.read.all | server.py, test_webapp_month_grid.py, test_webapp_week_page.py | право проверяется в теле обработчика, а не в зависимости: schedule.read.all |
+| GET `/webapp/month-grid` | `services/tool-api/app/api/schedule.py:123` | Mini App: month | сессия Mini App + schedule.read.all | server.py, test_webapp_month_grid.py, test_webapp_week_page.py | право проверяется в теле обработчика, а не в зависимости: schedule.read.all |
 | GET `/webapp/more` | `services/tool-api/app/pages/routes.py:87` | Mini App: admin_core, events_reconcile, files, home, home_loading, kit, layout, misc_broadcast, misc_feedback, misc_notifications, misc_profile, misc_reconcile, notes, polls, projects, routes, services, webapp-shell.js; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_miniapp_hub.py, test_miniapp_rights_loading.py (+4) | экран Mini App: HTML без данных |
 | GET `/webapp/my` | `services/tool-api/app/api/people.py:318` | — | сессия Mini App | server.py, test_admin_people_actions.py, test_smoke_api_fixes.py (+1) | никто не зовёт |
 | GET `/webapp/my/dues` | `services/tool-api/app/api/finance.py:17` | Mini App: misc_dues, money_script | сессия Mini App | server.py, test_dues_admin_ui.py, test_dues_tariff.py | — |
@@ -299,7 +299,7 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/webapp/polls/save` | `services/tool-api/app/api/polls.py:207` | Mini App: polls_edit_js | сессия Mini App + no_poll_manage + poll.manage | polls_helpers.py, server.py, test_miniapp_polls.py (+4) | право проверяется в теле обработчика, а не в зависимости: no_poll_manage, poll.manage |
 | POST `/webapp/polls/start` | `services/tool-api/app/api/polls.py:529` | Mini App: polls_edit_js | сессия Mini App + no_poll_manage + poll.manage | server.py, test_miniapp_polls.py, test_miniapp_polls_draft_copy.py (+12) | право проверяется в теле обработчика, а не в зависимости: no_poll_manage, poll.manage |
 | GET `/webapp/polls/step` | `services/tool-api/app/api/polls.py:1032` | Mini App: polls_answer | сессия Mini App | server.py, test_polls_webapp.py | — |
-| POST `/webapp/preview` | `services/tool-api/app/api/events.py:1351` | Mini App: misc_slots | сессия Mini App + schedule.write | server.py, test_miniapp_master_slots.py, test_miniapp_slots.py (+2) | право проверяется в теле обработчика, а не в зависимости: schedule.write |
+| POST `/webapp/preview` | `services/tool-api/app/api/events.py:1351` | Mini App: misc_slots_result | сессия Mini App + schedule.write | server.py, test_miniapp_master_slots.py, test_miniapp_slots.py (+2) | право проверяется в теле обработчика, а не в зависимости: schedule.write |
 | GET `/webapp/profile` | `services/tool-api/app/api/people.py:364` | Mini App: misc_profile | сессия Mini App | server.py, test_master_role.py, test_webapp_profile.py | — |
 | POST `/webapp/profile` | `services/tool-api/app/api/people.py:403` | Mini App: misc_profile | сессия Mini App | server.py, test_master_role.py, test_webapp_profile.py | — |
 | GET `/webapp/project` | `services/tool-api/app/pages/routes.py:206` | Mini App: projects, routes; скрипты: ui_review | — | server.py, test_projects.py | экран Mini App: HTML без данных |
@@ -316,9 +316,9 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/webapp/services` | `services/tool-api/app/pages/routes.py:177` | Mini App: routes; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_webapp_screen_rights.py, test_webapp_sections.py (+1) | экран Mini App: HTML без данных |
 | GET `/webapp/shell.js` | `services/tool-api/app/api/webapp_api.py:125` | Mini App: layout; скрипты: pinch_probe_file, start_stand | — | server.py, test_routes_contract.py, test_static_contract.py (+4) | — |
 | GET `/webapp/slots` | `services/tool-api/app/pages/routes.py:139` | Mini App: misc_slots_denied, misc_slots_discipline, routes, week_summary; чат: answer_slots, availability, run_menu_action; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_agent_task.py, test_gateway_slots_entry.py (+5) | экран Mini App: HTML без данных |
-| POST `/webapp/slots` | `services/tool-api/app/api/schedule.py:1667` | Mini App: misc_slots_denied, misc_slots_discipline, routes, week_summary; чат: answer_slots, availability, run_menu_action; скрипты: build_screen_map, ui_review, ux_audit | сессия Mini App | server.py, test_agent_task.py, test_gateway_slots_entry.py (+5) | — |
-| POST `/webapp/slots/find` | `services/tool-api/app/api/schedule.py:1082` | Mini App: misc_slots | сессия Mini App + schedule.slots | server.py, test_org_miniapp_screens.py | право проверяется в теле обработчика, а не в зависимости: schedule.slots |
-| GET `/webapp/slots/people` | `services/tool-api/app/api/schedule.py:1047` | Mini App: misc_slots | сессия Mini App + schedule.slots | server.py, test_master_role.py, test_miniapp_master_slots.py (+1) | право проверяется в теле обработчика, а не в зависимости: schedule.slots |
+| POST `/webapp/slots` | `services/tool-api/app/api/schedule.py:1775` | Mini App: misc_slots_denied, misc_slots_discipline, routes, week_summary; чат: answer_slots, availability, run_menu_action; скрипты: build_screen_map, ui_review, ux_audit | сессия Mini App | server.py, test_agent_task.py, test_gateway_slots_entry.py (+5) | — |
+| POST `/webapp/slots/find` | `services/tool-api/app/api/schedule.py:1189` | Mini App: misc_slots | сессия Mini App + schedule.slots | server.py, test_miniapp_slots.py, test_org_miniapp_screens.py | право проверяется в теле обработчика, а не в зависимости: schedule.slots |
+| GET `/webapp/slots/people` | `services/tool-api/app/api/schedule.py:1152` | Mini App: misc_slots | сессия Mini App + schedule.slots | server.py, test_master_role.py, test_miniapp_master_slots.py (+1) | право проверяется в теле обработчика, а не в зависимости: schedule.slots |
 | GET `/webapp/tags/pending` | `services/tool-api/app/api/files.py:991` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
 | POST `/webapp/tags/{tag_id}/approve` | `services/tool-api/app/api/files.py:1000` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
 | GET `/webapp/tg.js` | `services/tool-api/app/api/webapp_api.py:60` | Mini App: layout | — | server.py, test_cm08_miniapp.py, test_webapp_assets.py (+1) | — |
@@ -416,20 +416,20 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | кнопка `assign_window` | F.data.startswith('evwin:') | `services/tg-gateway/app/routers/assign.py:345` | — | test_assign_windows.py | — |
 | кнопка `assign_confirm` | F.data.startswith('evok:') | `services/tg-gateway/app/routers/assign.py:372` | — | test_event_chat_card.py | `/tools/events/assign` |
 | кнопка `assign_cancel` | F.data.startswith('evno:') | `services/tg-gateway/app/routers/assign.py:417` | — | нет | — |
-| кнопка `slots_more` | F.data.startswith('slots:') | `services/tg-gateway/app/routers/availability.py:147` | — | нет | — |
-| кнопка `av_day` | F.data.startswith('av:day:') | `services/tg-gateway/app/routers/availability.py:257` | — | test_gateway_avail_parity.py, test_poll_keyboard.py | — |
-| сообщение `av_day_text` | AvailForm.day, F.text | `services/tg-gateway/app/routers/availability.py:274` | — | нет | — |
-| кнопка `av_status` | F.data.startswith('av:s:') | `services/tg-gateway/app/routers/availability.py:300` | — | test_gateway_avail_parity.py | — |
-| кнопка `av_time` | F.data.startswith('av:t:') | `services/tg-gateway/app/routers/availability.py:319` | — | нет | — |
-| сообщение `av_time_text` | AvailForm.time, F.text | `services/tg-gateway/app/routers/availability.py:337` | — | нет | `/tools/availability/parse-interval` |
-| сообщение `av_note_text` | AvailForm.note, F.text | `services/tg-gateway/app/routers/availability.py:361` | — | нет | — |
-| кнопка `av_note_skip` | F.data == 'av:n:skip' | `services/tg-gateway/app/routers/availability.py:371` | — | нет | — |
-| кнопка `av_save` | F.data == 'av:ok' | `services/tg-gateway/app/routers/availability.py:378` | — | test_gateway_avail_parity.py, test_gateway_avail_text.py | `/tools/availability/commit`, `/tools/availability/week`, `/webapp/availability/week` |
-| кнопка `av_cancel` | F.data == 'av:no' | `services/tg-gateway/app/routers/availability.py:442` | — | test_gateway_avail_text.py | — |
-| кнопка `av_fix` | F.data == 'av:fix' | `services/tg-gateway/app/routers/availability.py:449` | — | нет | — |
-| сообщение `cmd_busy` | Command('busy') | `services/tg-gateway/app/routers/availability.py:511` | schedule.availability.self | нет | — |
-| сообщение `cmd_week` | lambda message: parsers.command_name(message.text) in WEEK_COMMANDS | `services/tg-gateway/app/routers/availability.py:553` | schedule.availability.self | нет | — |
-| кнопка `week_action` | F.data.startswith('week:') | `services/tg-gateway/app/routers/availability.py:565` | schedule.availability.self | test_gateway_avail_parity.py, test_ui_texts.py | `/tools/availability/template/apply`, `/tools/availability/template/from-week` |
+| кнопка `slots_more` | F.data.startswith('slots:') | `services/tg-gateway/app/routers/availability.py:174` | — | нет | — |
+| кнопка `av_day` | F.data.startswith('av:day:') | `services/tg-gateway/app/routers/availability.py:284` | — | test_gateway_avail_parity.py, test_poll_keyboard.py | — |
+| сообщение `av_day_text` | AvailForm.day, F.text | `services/tg-gateway/app/routers/availability.py:301` | — | нет | — |
+| кнопка `av_status` | F.data.startswith('av:s:') | `services/tg-gateway/app/routers/availability.py:327` | — | test_gateway_avail_parity.py | — |
+| кнопка `av_time` | F.data.startswith('av:t:') | `services/tg-gateway/app/routers/availability.py:346` | — | нет | — |
+| сообщение `av_time_text` | AvailForm.time, F.text | `services/tg-gateway/app/routers/availability.py:364` | — | нет | `/tools/availability/parse-interval` |
+| сообщение `av_note_text` | AvailForm.note, F.text | `services/tg-gateway/app/routers/availability.py:388` | — | нет | — |
+| кнопка `av_note_skip` | F.data == 'av:n:skip' | `services/tg-gateway/app/routers/availability.py:398` | — | нет | — |
+| кнопка `av_save` | F.data == 'av:ok' | `services/tg-gateway/app/routers/availability.py:405` | — | test_gateway_avail_parity.py, test_gateway_avail_text.py | `/tools/availability/commit`, `/tools/availability/week`, `/webapp/availability/week` |
+| кнопка `av_cancel` | F.data == 'av:no' | `services/tg-gateway/app/routers/availability.py:469` | — | test_gateway_avail_text.py | — |
+| кнопка `av_fix` | F.data == 'av:fix' | `services/tg-gateway/app/routers/availability.py:476` | — | нет | — |
+| сообщение `cmd_busy` | Command('busy') | `services/tg-gateway/app/routers/availability.py:538` | schedule.availability.self | нет | — |
+| сообщение `cmd_week` | lambda message: parsers.command_name(message.text) in WEEK_COMMANDS | `services/tg-gateway/app/routers/availability.py:580` | schedule.availability.self | нет | — |
+| кнопка `week_action` | F.data.startswith('week:') | `services/tg-gateway/app/routers/availability.py:592` | schedule.availability.self | test_gateway_avail_parity.py, test_ui_texts.py | `/tools/availability/template/apply`, `/tools/availability/template/from-week` |
 | кнопка `budget_type` | F.data.startswith('bud:type:') | `services/tg-gateway/app/routers/budget.py:103` | — | нет | — |
 | кнопка `budget_cancel` | F.data == 'bud:no' | `services/tg-gateway/app/routers/budget.py:126` | — | нет | — |
 | кнопка `budget_fix` | F.data == 'bud:fix' | `services/tg-gateway/app/routers/budget.py:133` | — | нет | — |
@@ -563,7 +563,7 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/webapp/admin/t/notifications` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review | — | server.py, test_miniapp_hub.py, test_ui_review.py (+1) | раздел из реестра app/webapp.py:SECTIONS |
 | GET `/webapp/admin/t/people` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review, ux_audit | — | server.py, test_miniapp_hub.py, test_miniapp_js_behavior.py (+7) | раздел из реестра app/webapp.py:SECTIONS |
 | GET `/webapp/admin/t/rights` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review | — | server.py, test_miniapp_hub.py, test_miniapp_rights_screen.py (+2) | раздел из реестра app/webapp.py:SECTIONS |
-| GET `/webapp/assign` | `services/tool-api/app/pages/routes.py:301` | Mini App: misc_slots, routes; скрипты: ui_review | — | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | — |
+| GET `/webapp/assign` | `services/tool-api/app/pages/routes.py:301` | Mini App: misc_slots_result, routes; скрипты: ui_review | — | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | — |
 | POST `/webapp/auth` | `services/tool-api/app/api/webapp_api.py:35` | Mini App: webapp-shell.js; скрипты: issue_tokens | — | polls_helpers.py, server.py, test_admin_archive_chat.py (+45) | — |
 | POST `/webapp/boot` | `services/tool-api/app/api/webapp_api.py:100` | Mini App: layout, webapp-shell.js | — | test_miniapp_net_guard.py, test_webapp_boot.py | — |
 | GET `/webapp/broadcast` | `services/tool-api/app/pages/routes.py:167` | Mini App: routes; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_broadcast_rights.py, test_miniapp_broadcast.py (+3) | экран Mini App: HTML без данных |
@@ -665,8 +665,8 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/webapp/folders` | `services/tool-api/app/api/files.py:915` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_webapp_files_tree.py |
 | POST `/webapp/folders/{folder_id}/delete` | `services/tool-api/app/api/files.py:939` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
 | POST `/webapp/folders/{folder_id}/rename` | `services/tool-api/app/api/files.py:927` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
-| GET `/webapp/grid` | `services/tool-api/app/api/schedule.py:58` | schedule.read.all | сессия Mini App | server.py, test_cm10_reports.py, test_miniapp_system.py (+3) |
-| GET `/webapp/month-grid` | `services/tool-api/app/api/schedule.py:120` | schedule.read.all | сессия Mini App | server.py, test_webapp_month_grid.py, test_webapp_week_page.py |
+| GET `/webapp/grid` | `services/tool-api/app/api/schedule.py:61` | schedule.read.all | сессия Mini App | server.py, test_cm10_reports.py, test_miniapp_system.py (+3) |
+| GET `/webapp/month-grid` | `services/tool-api/app/api/schedule.py:123` | schedule.read.all | сессия Mini App | server.py, test_webapp_month_grid.py, test_webapp_week_page.py |
 | GET `/webapp/notes/list` | `services/tool-api/app/api/notes.py:296` | notes.write | сессия Mini App | server.py, test_notes_api.py |
 | POST `/webapp/notes/save` | `services/tool-api/app/api/notes.py:305` | notes.write | сессия Mini App | server.py, test_cm08_miniapp.py, test_notes_api.py |
 | DELETE `/webapp/notes/{note_id}` | `services/tool-api/app/api/notes.py:319` | notes.write | сессия Mini App | server.py, test_cm08_miniapp.py, test_notes_api.py |
@@ -684,8 +684,8 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/webapp/preview` | `services/tool-api/app/api/events.py:1351` | schedule.write | сессия Mini App | server.py, test_miniapp_master_slots.py, test_miniapp_slots.py (+2) |
 | POST `/webapp/project/event` | `services/tool-api/app/api/projects.py:443` | calendar.write, no_access, schedule.write, Аренду создаёт администратор и организатор | сессия Mini App | test_project_events.py |
 | POST `/webapp/project/event/amount` | `services/tool-api/app/api/projects.py:397` | no_access, schedule.write | сессия Mini App | нет |
-| POST `/webapp/slots/find` | `services/tool-api/app/api/schedule.py:1082` | schedule.slots | сессия Mini App | server.py, test_org_miniapp_screens.py |
-| GET `/webapp/slots/people` | `services/tool-api/app/api/schedule.py:1047` | schedule.slots | сессия Mini App | server.py, test_master_role.py, test_miniapp_master_slots.py (+1) |
+| POST `/webapp/slots/find` | `services/tool-api/app/api/schedule.py:1189` | schedule.slots | сессия Mini App | server.py, test_miniapp_slots.py, test_org_miniapp_screens.py |
+| GET `/webapp/slots/people` | `services/tool-api/app/api/schedule.py:1152` | schedule.slots | сессия Mini App | server.py, test_master_role.py, test_miniapp_master_slots.py (+1) |
 | GET `/webapp/tags/pending` | `services/tool-api/app/api/files.py:991` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
 | POST `/webapp/tags/{tag_id}/approve` | `services/tool-api/app/api/files.py:1000` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
 | POST `/webapp/tx/save` | `services/tool-api/app/api/budget.py:518` | budget.write | сессия Mini App | server.py, test_cm08_miniapp.py, test_org_miniapp_screens.py (+1) |
@@ -706,8 +706,8 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 
 | Действие | Точка входа | Право | В теле проверяет |
 |---|---|---|---|
-| POST `/tools/availability/reconcile` | `services/tool-api/app/api/schedule.py:1544` | schedule.availability.self | schedule.write |
-| GET `/tools/availability/week` | `services/tool-api/app/api/schedule.py:742` | schedule.availability.self | participants.contact, schedule.read.all |
+| POST `/tools/availability/reconcile` | `services/tool-api/app/api/schedule.py:1652` | schedule.availability.self | schedule.write |
+| GET `/tools/availability/week` | `services/tool-api/app/api/schedule.py:847` | schedule.availability.self | participants.contact, schedule.read.all |
 | GET `/webapp/polls/edit/data` | `services/tool-api/app/api/polls.py:323` | сессия Mini App + no_poll_manage + poll.manage | poll.results.all |
 | GET `/webapp/project/data` | `services/tool-api/app/api/projects.py:144` | сессия Mini App | budget.write, calendar.write, schedule.write |
 
@@ -723,10 +723,10 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/files/{file_id}/folder` | `services/tool-api/app/api/files.py:600` | любой активный | test_files_actions_screen.py, test_folder_order.py, test_webapp_files_link.py (+1) |
 | GET `/folders/{folder_id}/files` | `services/tool-api/app/api/files.py:572` | любой активный | test_files_actions_screen.py, test_files_delete.py, test_folder_order.py |
 | POST `/tools/agent/files` | `services/tool-api/app/api/admin.py:1727` | любой активный | нет |
-| POST `/tools/availability/reconcile` | `services/tool-api/app/api/schedule.py:1544` | schedule.availability.self | test_availability_sheet.py |
-| POST `/tools/availability/sheet` | `services/tool-api/app/api/schedule.py:1290` | schedule.availability.self | test_availability_sheet.py |
-| GET `/tools/availability/sheet/mismatches` | `services/tool-api/app/api/schedule.py:1501` | schedule.availability.self | test_availability_sheet.py |
-| POST `/tools/availability/test-sheet` | `services/tool-api/app/api/schedule.py:1317` | admin.panel | test_google_test_sheet_api.py |
+| POST `/tools/availability/reconcile` | `services/tool-api/app/api/schedule.py:1652` | schedule.availability.self | test_availability_sheet.py |
+| POST `/tools/availability/sheet` | `services/tool-api/app/api/schedule.py:1398` | schedule.availability.self | test_availability_sheet.py |
+| GET `/tools/availability/sheet/mismatches` | `services/tool-api/app/api/schedule.py:1609` | schedule.availability.self | test_availability_sheet.py |
+| POST `/tools/availability/test-sheet` | `services/tool-api/app/api/schedule.py:1425` | admin.panel | test_google_test_sheet_api.py |
 | GET `/tools/calendar/health` | `services/tool-api/app/api/events.py:1289` | любой активный | test_calendar_api.py |
 | POST `/tools/dues/accrue` | `services/tool-api/app/api/finance.py:65` | budget.write | test_cm04_money.py, test_dues_accrue.py |
 | GET `/tools/feedback/mine` | `services/tool-api/app/api/admin.py:290` | любой активный | test_cm06_feedback.py |
@@ -745,8 +745,8 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/tools/participants/find` | `services/tool-api/app/api/people.py:574` | participants.view | test_find_person.py, test_registration.py |
 | GET `/tools/venues` | `services/tool-api/app/api/events.py:1282` | любой активный | test_venues_api.py |
 | POST `/webapp/admin/sheet-retry` | `services/tool-api/app/api/admin.py:1024` | сессия Mini App + budget.write | test_webapp_sheet_retry.py |
-| POST `/webapp/availability/sheet` | `services/tool-api/app/api/schedule.py:1298` | сессия Mini App | нет |
-| GET `/webapp/availability/template` | `services/tool-api/app/api/schedule.py:1121` | сессия Mini App | test_gateway_quiet_parity.py |
+| POST `/webapp/availability/sheet` | `services/tool-api/app/api/schedule.py:1406` | сессия Mini App | нет |
+| GET `/webapp/availability/template` | `services/tool-api/app/api/schedule.py:1229` | сессия Mini App | test_gateway_quiet_parity.py |
 | GET `/webapp/my` | `services/tool-api/app/api/people.py:318` | сессия Mini App | server.py, test_admin_people_actions.py, test_smoke_api_fixes.py (+1) |
 | GET `/webapp/polls/export` | `services/tool-api/app/api/polls.py:697` | — | server.py, test_miniapp_polls.py, test_polls_export_link.py (+3) |
 | POST `/webapp/project/event` | `services/tool-api/app/api/projects.py:443` | сессия Mini App + calendar.write + no_access + schedule.write + Аренду создаёт администратор и организатор | test_project_events.py |

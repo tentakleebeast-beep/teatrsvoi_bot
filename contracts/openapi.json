@@ -2304,6 +2304,18 @@
             "minimum": 1.0,
             "type": "integer"
           },
+          "min_people": {
+            "default": 2,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "type": "integer"
+          },
+          "min_share": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.1,
+            "type": "number"
+          },
           "mode": {
             "anyOf": [
               {
@@ -3061,6 +3073,14 @@
             "maximum": 12.0,
             "minimum": 1.0,
             "type": "integer"
+          },
+          "mode": {
+            "default": "all",
+            "enum": [
+              "all",
+              "max_free"
+            ],
+            "type": "string"
           },
           "optional": {
             "items": {

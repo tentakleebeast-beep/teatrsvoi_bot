@@ -79,7 +79,7 @@ def _clock(hour: str, minute: str | None) -> int:
     return int(hour) * 60 + (int(minute) if minute else 0)
 
 
-def _status_keyword(text: str) -> tuple[str, str | None]:
+def _text_status(text: str) -> tuple[str, str | None]:
     """
     Первое совпадение со словарём состояний. Порядок важен: uncertain → free → busy.
 
@@ -120,7 +120,7 @@ def parse(value) -> DayCard | None:
     if not text:
         return None
 
-    status, keyword = _status_keyword(text)
+    status, keyword = _text_status(text)
     notes = [m.group(1).strip() for m in _PARENS.finditer(original) if m.group(1).strip()]
     body = _PARENS.sub(" ", text)
     if keyword:

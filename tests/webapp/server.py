@@ -412,6 +412,25 @@ def reset_events() -> dict:
 # аренда — свободный зал, и никаких людей в карточке.
 SLOTS_EVENTS: list[tuple[str, dict]] = []
 
+# Окна стенда по форме сервера (docs/development/201 §9.4): состав и знаменатель
+# окна, поля `conditional`, непустые `absent` и `unknown`. Первое окно обычное
+# («свободны 2 из 4», а не 3), второе — условное (половина неотметившихся).
+WINDOWS_PEOPLE = [
+    {"day": "2026-10-29", "from_hour": 19, "to_hour": 21, "hours": 2,
+     "present": [30, 31], "joining": [], "absent": [32], "unknown": [33],
+     "confirmed": 2, "required": 4, "conditional": False},
+    {"day": "2026-10-30", "from_hour": 20, "to_hour": 22, "hours": 2,
+     "present": [30, 32], "joining": [], "absent": [], "unknown": [31, 33],
+     "confirmed": 2, "required": 4, "conditional": True},
+]
+WINDOWS_PEOPLE_TEXT = [
+    "чт 29.10 19:00–21:00 (2 ч), свободны 2 из 4, не смогут: Третий Участник, "
+    "не отметились: Четвёртый Участник",
+    "пт 30.10 20:00–22:00 (2 ч), свободны 2 из 4, условное — не отметились 2 из 4, "
+    "не отметились: Второй Участник, Четвёртый Участник",
+]
+
+
 @app.get("/webapp/slots/people")
 def slots_people(request: Request) -> JSONResponse:
     """Кого можно выбрать в критериях.
@@ -428,8 +447,12 @@ def slots_people(request: Request) -> JSONResponse:
                             status_code=403)
     return JSONResponse({
         "ok": True,
+        # Четыре человека: условное окно требует чётного `required >= 4`
+        # (docs/development/201 §4.5.1, §9.4).
         "people": [{"id": 30, "display_name": "Тестовый Участник", "self": True},
-                   {"id": 31, "display_name": "Второй Участник", "self": False}],
+                   {"id": 31, "display_name": "Второй Участник", "self": False},
+                   {"id": 32, "display_name": "Третий Участник", "self": False},
+                   {"id": 33, "display_name": "Четвёртый Участник", "self": False}],
         "my_disciplines": _disciplines_of(30),
         "warnings": _warnings_of(30, "self"),
     })
@@ -453,12 +476,39 @@ async def slots_find(request: Request) -> JSONResponse:
                       "applied": True, "busy": 1},
             "reason": "",
         })
+    # Пустой результат приезжает из `?from=` (механизм `prefill`, §9.4 п. 4)
+    if (body.get("date_from") or "") == "2026-11-30":
+        return JSONResponse({
+            "ok": True, "mode": "policy", "policy": "rehearsal", "policy_title": "репетиция",
+            "windows": [], "text": [], "reason": "all_busy",
+            "explain": {
+                "code": "all_busy",
+                "text": ["Свободного часа нет: с 08:00 до 23:00 в каждом часе кто-то занят.",
+                         "Чаще всех заняты: Тестовый Участник (14 ч)."],
+                "nearest_free": None, "blockers": [
+                    {"id": 30, "name": "Тестовый Участник", "busy_hours": 14,
+                     "busy_at": [{"day": "2026-11-30", "hour": 8}]}],
+                "counts": {"required": 4, "confirmed": 2, "unknown": 2, "busy": 0},
+            },
+            "venue": {},
+        })
+    if body.get("mode") == "max_free":
+        # Режим отдаёт те же окна большинства, что сервер (§7.4, §9.4 п. 5)
+        return JSONResponse({
+            "ok": True, "mode": "max_free",
+            "hours": [{"day": "2026-10-30", "hour": 20, "free": 2, "marked": 2,
+                       "total": 4, "unknown": 2, "free_ids": [30, 32], "busy_ids": []}],
+            "windows": [WINDOWS_PEOPLE[1]],
+            "text": ["пт 30.10 20:00 — свободны 2 из 4, не отметились 2", WINDOWS_PEOPLE_TEXT[1]],
+            "reason": None,
+            "explain": {"code": None, "text": [], "nearest_free": None, "blockers": [],
+                        "counts": {"required": 4, "confirmed": 2, "unknown": 2, "busy": 0}},
+        })
     return JSONResponse({
         "ok": True, "mode": "policy", "policy": "rehearsal", "policy_title": "репетиция",
         "travel_minutes": {"30": 60},
-        "windows": [{"day": "2026-10-29", "from_hour": 19, "to_hour": 21, "hours": 2,
-                     "present": [30], "joining": [], "absent": [], "unknown": [31]}],
-        "text": ["чт 29.10 19:00–21:00 (2 ч)"],
+        "windows": WINDOWS_PEOPLE,
+        "text": WINDOWS_PEOPLE_TEXT,
         "venue": {},
     })
 
