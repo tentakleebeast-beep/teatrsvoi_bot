@@ -118,6 +118,41 @@ def file_clashes(db: pathlib.Path, repo_root: pathlib.Path | None = None) -> lis
             for pair in file_conflicts(db, repo_root)]
 
 
+def unmerged_done(db: pathlib.Path, repo_root: pathlib.Path, days: int = 60) -> list[dict]:
+    """Карты `done`, чья ветка не влита в main: работа закрыта, код потерян.
+
+    Три случая одного класса (Д-5, FR-K4 `t_89f6127b`, Д-4 `t_0d183874`): карта стоит
+    `done`, ветка жива, а в `main` её коммитов нет. Смотреть историю целиком бессмысленно
+    (старые ветки удаляются), поэтому окно — последние `days` дней по `created_at`.
+    """
+    import datetime as _dt
+    import subprocess
+
+    cutoff = (_dt.datetime.now() - _dt.timedelta(days=days)).timestamp()
+    rows = sqlite3.connect(f"file:{db}?mode=ro", uri=True).execute(
+        "select id, title, branch_name, coalesce(completed_at, created_at) from tasks "
+        "where status = 'done' and branch_name is not null and branch_name <> ''"
+    ).fetchall()
+    found: list[dict] = []
+    for card_id, title, branch, stamp in rows:
+        if (stamp or 0) < cutoff:
+            continue
+        # ветка бывает только на origin (воркер запушил и рабочее дерево убрали)
+        for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}"):
+            exists = subprocess.run(["git", "-C", str(repo_root), "rev-parse", "--verify", "-q", ref],
+                                    capture_output=True)
+            if exists.returncode == 0:
+                branch_ref = ref
+                break
+        else:                                # ветку уже удалили — проверять нечего
+            continue
+        merged = subprocess.run(["git", "-C", str(repo_root), "merge-base", "--is-ancestor",
+                                 branch_ref, "origin/main"], capture_output=True)
+        if merged.returncode != 0:
+            found.append({"id": card_id, "title": title, "branch": branch})
+    return found
+
+
 def rebuild_notes(db: pathlib.Path, repo_root: pathlib.Path | None = None) -> list[dict]:
     """Сгенерированные файлы, объявленные несколько раз: решается пересборкой, не очередью."""
     return generated_overlaps(live_cards(db, repo_root))
@@ -143,6 +178,7 @@ def main() -> int:
     stuck: list[dict] = []
     clashes: list[dict] = []
     rebuild: list[dict] = []
+    lost: list[dict] = []
     for slug, db in boards(home, args.board):
         for card in empty_cards(db):
             card["board"] = slug
@@ -153,18 +189,21 @@ def main() -> int:
         for clash in file_clashes(db, repo_root):
             clash["board"] = slug
             clashes.append(clash)
+        for card in unmerged_done(db, repo_root):
+            card["board"] = slug
+            lost.append(card)
         for item in rebuild_notes(db, repo_root):
             item["board"] = slug
             rebuild.append(item)
 
     if args.json:
-        print(json.dumps({"ok": not found and not stuck and not clashes,
+        print(json.dumps({"ok": not (found or stuck or clashes or lost),
                           "empty": found, "stuck": stuck, "conflicts": clashes,
-                          "rebuild": rebuild},
+                          "unmerged_done": lost, "rebuild": rebuild},
                          ensure_ascii=False, indent=2))
-        return 1 if (found or stuck or clashes) else 0
+        return 1 if (found or stuck or clashes or lost) else 0
 
-    if not found and not stuck and not clashes:
+    if not found and not stuck and not clashes and not lost:
         print("Карты в порядке: у каждой есть описание, у готовых есть исполнитель, "
               "у блокировок — причина, один и тот же файл в работе пишет одна карта.")
         for item in rebuild:
@@ -181,6 +220,12 @@ def main() -> int:
         print(f"\nКарты, которые не поедут: {len(stuck)}")
         for card in stuck:
             print(f"  {card['board']}/{card['id']}  {card['status']:<8} {card['issue']}")
+    if lost:
+        print(f"\nКарты done, чья ветка не влита в main: {len(lost)}")
+        for card in lost:
+            print(f"  {card['board']}/{card['id']}  {card['branch']}  {card['title'][:60]}")
+        print("\nПравило: закрытая карта с кодом обязана оставить работу в main — "
+              "иначе она потеряна (Д-5, FR-K4, Д-4).")
     if clashes:
         print(f"\nДве карты на один файл в работе: {len(clashes)}")
         for clash in clashes:
