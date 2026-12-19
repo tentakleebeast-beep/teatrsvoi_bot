@@ -233,6 +233,7 @@ def _feedback_with_attachments(body: WebappFeedbackIn, who: dict) -> dict:
                 if not _attachment_key_own(item.object_key, participant_id):
                     raise ApiError(status.HTTP_403_FORBIDDEN, "Некорректный ключ загрузки.",
                                    code="file_key_foreign")
+                files_store.upload_lock(conn, item.object_key)   # замок до head_of (FR-K4)
                 head = files_store.head_of(item.object_key)
                 if head is None:
                     raise ApiError(status.HTTP_404_NOT_FOUND,

@@ -48,19 +48,19 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 
 | Действие | Точка входа | Интерфейсы | Право | Тест | Примечание |
 |---|---|---|---|---|---|
-| POST `/admin/archive` | `services/tool-api/app/api/admin.py:1399` | чат: panel_person_archive, panel_rows | participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_cm01_login.py (+1) | — |
-| POST `/admin/block` | `services/tool-api/app/api/admin.py:1528` | чат: _block_person | participants.manage | test_admin_people_actions.py, test_cm01_login.py, test_gateway_chat_parity.py | — |
+| POST `/admin/archive` | `services/tool-api/app/api/admin.py:1400` | чат: panel_person_archive, panel_rows | participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_cm01_login.py (+1) | — |
+| POST `/admin/block` | `services/tool-api/app/api/admin.py:1529` | чат: _block_person | participants.manage | test_admin_people_actions.py, test_cm01_login.py, test_gateway_chat_parity.py | — |
 | POST `/admin/bootstrap` | `services/tool-api/app/api/admin.py:105` | чат: start | сервисный токен | нет | проверка на входе — сервисный Bearer-токен, а не сессия человека |
-| GET `/admin/capabilities` | `services/tool-api/app/api/admin.py:423` | чат: panel_person_caps, panel_rights | participants.view | test_admin_panel.py | — |
-| POST `/admin/files/cold-rotate` | `services/tool-api/app/api/admin.py:1695` | — | сервисный токен | test_cold.py, test_service_routes_auth.py | проверка на входе — сервисный Bearer-токен, а не сессия человека; никто не зовёт |
-| GET `/admin/files/storage` | `services/tool-api/app/api/admin.py:1669` | — | сервисный токен | test_cold.py, test_service_routes_auth.py | проверка на входе — сервисный Bearer-токен, а не сессия человека; никто не зовёт |
-| POST `/admin/files/{file_id}/access` | `services/tool-api/app/api/admin.py:1653` | чат: cmd_access | любой активный | test_file_access.py, test_files_actions_screen.py, test_files_studio_roles.py (+2) | — |
-| POST `/admin/grant` | `services/tool-api/app/api/admin.py:466` | чат: panel_person_cap_toggle, panel_person_master_grant, panel_person_role_toggle, panel_rights, panel_rows | participants.manage | test_admin_panel.py, test_admin_people_actions.py, test_gateway_chat_parity.py (+1) | — |
-| POST `/admin/participant/discipline` | `services/tool-api/app/api/admin.py:557` | чат: panel_person_master_link | participants.manage | test_gateway_chat_parity.py, test_master_role.py | — |
-| POST `/admin/reconcile` | `services/tool-api/app/api/admin.py:837` | чат: panel_reconcile, reconcile_apply, reconcile_apply_panel, start_reconcile | budget.import | test_admin_api.py | — |
-| POST `/admin/unarchive` | `services/tool-api/app/api/admin.py:1451` | чат: panel_person_unarchive | participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_cm01_login.py (+1) | — |
-| POST `/agent/actions/{action_id}/apply` | `services/tool-api/app/api/admin.py:1767` | чат: agent_action_cb (по шаблону) | любой активный | нет | — |
-| POST `/agent/actions/{action_id}/reject` | `services/tool-api/app/api/admin.py:1779` | чат: agent_action_cb (по шаблону) | любой активный | нет | — |
+| GET `/admin/capabilities` | `services/tool-api/app/api/admin.py:424` | чат: panel_person_caps, panel_rights | participants.view | test_admin_panel.py | — |
+| POST `/admin/files/cold-rotate` | `services/tool-api/app/api/admin.py:1696` | — | сервисный токен | test_cold.py, test_service_routes_auth.py | проверка на входе — сервисный Bearer-токен, а не сессия человека; никто не зовёт |
+| GET `/admin/files/storage` | `services/tool-api/app/api/admin.py:1670` | — | сервисный токен | test_cold.py, test_service_routes_auth.py | проверка на входе — сервисный Bearer-токен, а не сессия человека; никто не зовёт |
+| POST `/admin/files/{file_id}/access` | `services/tool-api/app/api/admin.py:1654` | чат: cmd_access | любой активный | test_file_access.py, test_files_actions_screen.py, test_files_studio_roles.py (+2) | — |
+| POST `/admin/grant` | `services/tool-api/app/api/admin.py:467` | чат: panel_person_cap_toggle, panel_person_master_grant, panel_person_role_toggle, panel_rights, panel_rows | participants.manage | test_admin_panel.py, test_admin_people_actions.py, test_gateway_chat_parity.py (+1) | — |
+| POST `/admin/participant/discipline` | `services/tool-api/app/api/admin.py:558` | чат: panel_person_master_link | participants.manage | test_gateway_chat_parity.py, test_master_role.py | — |
+| POST `/admin/reconcile` | `services/tool-api/app/api/admin.py:838` | чат: panel_reconcile, reconcile_apply, reconcile_apply_panel, start_reconcile | budget.import | test_admin_api.py | — |
+| POST `/admin/unarchive` | `services/tool-api/app/api/admin.py:1452` | чат: panel_person_unarchive | participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_cm01_login.py (+1) | — |
+| POST `/agent/actions/{action_id}/apply` | `services/tool-api/app/api/admin.py:1768` | чат: agent_action_cb (по шаблону) | любой активный | нет | — |
+| POST `/agent/actions/{action_id}/reject` | `services/tool-api/app/api/admin.py:1780` | чат: agent_action_cb (по шаблону) | любой активный | нет | — |
 | GET `/files` | `services/tool-api/app/api/files.py:97` | чат: cmd_files, cmd_search; скрипты: neighbor_counts, restore_dump, tool_list_files (по шаблону) | любой активный | test_action_registry.py, test_files_actions_screen.py, test_files_delete.py (+6) | — |
 | POST `/files/upload` | `services/tool-api/app/api/files.py:49` | чат: _delete_card, file_delete_confirm, file_send, upload_to_storage (по шаблону) | любой активный | test_cm07_files.py, test_cold.py, test_feedback_attachment.py (+10) | — |
 | DELETE `/files/{file_id}` | `services/tool-api/app/api/files.py:125` | чат: _delete_card, file_delete_confirm, file_send, upload_to_storage | любой активный | test_cm07_files.py, test_cold.py, test_feedback_attachment.py (+11) | — |
@@ -68,30 +68,30 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/files/{file_id}/access` | `services/tool-api/app/api/files.py:291` | — | любой активный | test_file_access.py, test_files_studio_roles.py | никто не зовёт |
 | POST `/files/{file_id}/access/revoke` | `services/tool-api/app/api/files.py:277` | чат: cmd_revoke | любой активный | test_file_access.py, test_files_actions_screen.py, test_gateway_files_rights.py | — |
 | GET `/files/{file_id}/content` | `services/tool-api/app/api/files.py:141` | чат: file_send | любой активный | test_cm07_files.py, test_cold.py, test_file_access.py (+3) | — |
-| POST `/files/{file_id}/folder` | `services/tool-api/app/api/files.py:600` | — | любой активный | test_files_actions_screen.py, test_folder_order.py, test_webapp_files_link.py (+1) | никто не зовёт |
+| POST `/files/{file_id}/folder` | `services/tool-api/app/api/files.py:605` | — | любой активный | test_files_actions_screen.py, test_folder_order.py, test_webapp_files_link.py (+1) | никто не зовёт |
 | POST `/files/{file_id}/link` | `services/tool-api/app/api/files.py:182` | чат: file_send | любой активный | test_files_download.py, test_webapp_files_view_external.py | — |
-| GET `/files/{file_id}/tags` | `services/tool-api/app/api/files.py:744` | чат: cmd_tag | любой активный | test_search_tags.py | — |
-| POST `/files/{file_id}/tags` | `services/tool-api/app/api/files.py:755` | чат: cmd_tag | любой активный | test_search_tags.py | — |
+| GET `/files/{file_id}/tags` | `services/tool-api/app/api/files.py:749` | чат: cmd_tag | любой активный | test_search_tags.py | — |
+| POST `/files/{file_id}/tags` | `services/tool-api/app/api/files.py:760` | чат: cmd_tag | любой активный | test_search_tags.py | — |
 | GET `/folders` | `services/tool-api/app/api/files.py:221` | чат: cmd_folders, cmd_mkdir; скрипты: neighbor_counts, restore_dump, tool_list_files (по шаблону) | любой активный | test_action_registry.py, test_files_actions_screen.py, test_folders.py (+4) | — |
 | POST `/folders` | `services/tool-api/app/api/files.py:234` | чат: cmd_folders, cmd_mkdir; скрипты: neighbor_counts, restore_dump, tool_list_files (по шаблону) | любой активный | test_action_registry.py, test_files_actions_screen.py, test_folders.py (+4) | — |
 | POST `/folders/{folder_id}/delete` | `services/tool-api/app/api/files.py:263` | чат: cmd_rmfolder | любой активный | test_folders.py, test_gateway_files_rights.py | — |
-| GET `/folders/{folder_id}/files` | `services/tool-api/app/api/files.py:572` | — | любой активный | test_files_actions_screen.py, test_files_delete.py, test_folder_order.py | никто не зовёт |
-| POST `/folders/{folder_id}/order` | `services/tool-api/app/api/files.py:588` | чат: cmd_order | любой активный | test_files_actions_screen.py, test_folder_order.py, test_gateway_files_rights.py | — |
+| GET `/folders/{folder_id}/files` | `services/tool-api/app/api/files.py:577` | — | любой активный | test_files_actions_screen.py, test_files_delete.py, test_folder_order.py | никто не зовёт |
+| POST `/folders/{folder_id}/order` | `services/tool-api/app/api/files.py:593` | чат: cmd_order | любой активный | test_files_actions_screen.py, test_folder_order.py, test_gateway_files_rights.py | — |
 | POST `/folders/{folder_id}/rename` | `services/tool-api/app/api/files.py:248` | чат: cmd_rename | любой активный | test_folders.py, test_gateway_files_rights.py | — |
-| GET `/folders/{folder_id}/zip` | `services/tool-api/app/api/files.py:622` | чат: cmd_zip | любой активный | test_files_quota.py, test_folder_order.py, test_gateway_files_zip.py | — |
+| GET `/folders/{folder_id}/zip` | `services/tool-api/app/api/files.py:627` | чат: cmd_zip | любой активный | test_files_quota.py, test_folder_order.py, test_gateway_files_zip.py | — |
 | GET `/health` | `services/tool-api/app/main.py:247` | чат: panel_health, today_local; скрипты: _declared_routes, check_availability, check_health, check_services, fetch_health, health, health_agent, install_launchd, neighbor_counts, restore_dump, start_services (по шаблону) | — | test_arch_drift.py, test_ci_images.py, test_cm01_login.py (+2) | — |
-| GET `/tags` | `services/tool-api/app/api/files.py:706` | чат: cmd_tag, cmd_tags; скрипты: neighbor_counts, restore_dump (по шаблону) | любой активный | test_action_registry.py, test_files_actions_screen.py, test_gateway_files_rights.py (+1) | — |
-| POST `/tags` | `services/tool-api/app/api/files.py:715` | чат: cmd_tag, cmd_tags; скрипты: neighbor_counts, restore_dump (по шаблону) | любой активный | test_action_registry.py, test_files_actions_screen.py, test_gateway_files_rights.py (+1) | — |
-| POST `/tags/{tag_id}/approve` | `services/tool-api/app/api/files.py:730` | чат: cmd_tag_ok | любой активный | test_search_tags.py | — |
+| GET `/tags` | `services/tool-api/app/api/files.py:711` | чат: cmd_tag, cmd_tags; скрипты: neighbor_counts, restore_dump (по шаблону) | любой активный | test_action_registry.py, test_files_actions_screen.py, test_gateway_files_rights.py (+1) | — |
+| POST `/tags` | `services/tool-api/app/api/files.py:720` | чат: cmd_tag, cmd_tags; скрипты: neighbor_counts, restore_dump (по шаблону) | любой активный | test_action_registry.py, test_files_actions_screen.py, test_gateway_files_rights.py (+1) | — |
+| POST `/tags/{tag_id}/approve` | `services/tool-api/app/api/files.py:735` | чат: cmd_tag_ok | любой активный | test_search_tags.py | — |
 | POST `/tools/agent/ask` | `services/tool-api/app/api/agent_ask.py:185` | чат: agent_ask | любой активный | test_agent_ask.py, test_agent_observability.py, test_gateway_agent_ask.py | — |
 | POST `/tools/agent/cancel` | `services/tool-api/app/api/agent_confirm.py:222` | чат: agent_cancel, confirm | любой активный | test_agent_confirm.py, test_gateway_agent_confirm.py | — |
 | POST `/tools/agent/cancel-task` | `services/tool-api/app/api/agent_confirm.py:118` | чат: agent_cancel_task | любой активный | нет | — |
 | POST `/tools/agent/confirm` | `services/tool-api/app/api/agent_confirm.py:179` | чат: agent_confirm, confirm | любой активный | test_agent_confirm.py, test_gateway_agent_confirm.py | — |
-| POST `/tools/agent/files` | `services/tool-api/app/api/admin.py:1727` | — | любой активный | нет | никто не зовёт |
+| POST `/tools/agent/files` | `services/tool-api/app/api/admin.py:1728` | — | любой активный | нет | никто не зовёт |
 | POST `/tools/agent/plan` | `services/tool-api/app/api/agent_confirm.py:86` | чат: agent_plan | любой активный | test_agent_task.py | — |
 | POST `/tools/agent/plan/confirm` | `services/tool-api/app/api/agent_confirm.py:96` | чат: agent_plan_confirm | любой активный | test_agent_task.py | — |
 | POST `/tools/agent/propose` | `services/tool-api/app/api/agent_confirm.py:73` | чат: agent_propose | любой активный | test_agent_confirm.py | — |
-| POST `/tools/assistant/ask` | `services/tool-api/app/api/admin.py:637` | чат: on_text | любой активный | test_cm09_assistant.py, test_gateway_avail_text.py | — |
+| POST `/tools/assistant/ask` | `services/tool-api/app/api/admin.py:638` | чат: on_text | любой активный | test_cm09_assistant.py, test_gateway_avail_text.py | — |
 | GET `/tools/audit/recent` | `services/tool-api/app/api/admin.py:136` | чат: panel_audit | audit.view | test_admin_panel.py, test_budget_idempotent.py, test_cm01_login.py | — |
 | POST `/tools/availability/commit` | `services/tool-api/app/api/schedule.py:654` | чат: av_save | schedule.availability.self | test_availability_summary.py, test_availability_week.py, test_cm02_availability.py (+4) | — |
 | POST `/tools/availability/parse` | `services/tool-api/app/api/schedule.py:621` | чат: busy_card | любой активный | test_cm02_availability.py, test_gateway_avail_text.py | — |
@@ -124,10 +124,10 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/tools/events/move` | `services/tool-api/app/api/events.py:1056` | Mini App: events, webapp-shell.js; чат: _load, _move (по шаблону) | schedule.write | server.py, test_cm03_slots.py, test_event_move.py (+3) | — |
 | POST `/tools/events/preview` | `services/tool-api/app/api/events.py:624` | чат: _load, preview (по шаблону) | schedule.write | test_disciplines.py, test_event_participation.py, test_events_assign.py (+8) | — |
 | GET `/tools/events/{event_id}` | `services/tool-api/app/api/events.py:1230` | Mini App: events, webapp-shell.js; чат: _cancel, _load, _move, assign_confirm, assign_pick, preview | schedule.write + schedule.read.all | server.py, test_cm03_slots.py, test_disciplines.py (+15) | — |
-| GET `/tools/feedback` | `services/tool-api/app/api/admin.py:307` | чат: feedback_triage, panel_feedback, send_feedback; скрипты: cmd_pull | feedback.triage | test_cm06_feedback.py, test_feedback.py, test_feedback_attachment.py (+2) | — |
+| GET `/tools/feedback` | `services/tool-api/app/api/admin.py:308` | чат: feedback_triage, panel_feedback, send_feedback; скрипты: cmd_pull | feedback.triage | test_cm06_feedback.py, test_feedback.py, test_feedback_attachment.py (+2) | — |
 | POST `/tools/feedback` | `services/tool-api/app/api/admin.py:176` | чат: feedback_triage, panel_feedback, send_feedback; скрипты: cmd_pull | любой активный | test_cm06_feedback.py, test_feedback.py, test_feedback_attachment.py (+2) | — |
-| POST `/tools/feedback/decide` | `services/tool-api/app/api/admin.py:352` | чат: feedback_decide; скрипты: cmd_decide, decide | feedback.triage | test_cm06_feedback.py, test_feedback.py, test_feedback_digest.py | — |
-| GET `/tools/feedback/mine` | `services/tool-api/app/api/admin.py:290` | — | любой активный | test_cm06_feedback.py | никто не зовёт |
+| POST `/tools/feedback/decide` | `services/tool-api/app/api/admin.py:353` | чат: feedback_decide; скрипты: cmd_decide, decide | feedback.triage | test_cm06_feedback.py, test_feedback.py, test_feedback_digest.py | — |
+| GET `/tools/feedback/mine` | `services/tool-api/app/api/admin.py:291` | — | любой активный | test_cm06_feedback.py | никто не зовёт |
 | GET `/tools/feedback/open` | `services/tool-api/app/api/feedback.py:72` | — | feedback.triage | test_feedback_triage.py | никто не зовёт |
 | POST `/tools/feedback/triage` | `services/tool-api/app/api/feedback.py:211` | скрипты: main | feedback.triage | test_feedback_triage.py | — |
 | GET `/tools/feedback/{feedback_id}/attachment/{file_id}` | `services/tool-api/app/api/feedback.py:123` | скрипты: feedback_inbox | feedback.triage | test_feedback_attachment.py | — |
@@ -140,10 +140,10 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/tools/google/mode` | `services/tool-api/app/api/google.py:65` | — | admin.panel | test_google_mode_api.py | никто не зовёт |
 | POST `/tools/google/refresh` | `services/tool-api/app/api/google.py:86` | Mini App: events_reconcile, webapp-shell.js | schedule.read.all (в теле — schedule.write) | server.py, test_google_no_pii.py, test_google_refresh_rights.py (+2) | проверка права в теле обработчика (через «*») |
 | GET `/tools/howto` | `services/tool-api/app/api/webapp_api.py:186` | чат: run_menu_action | howto.read | test_howto.py | — |
-| GET `/tools/intent/categories` | `services/tool-api/app/api/admin.py:718` | — | любой активный | test_intent_log.py | никто не зовёт |
-| GET `/tools/intent/report` | `services/tool-api/app/api/admin.py:766` | — | audit.view | test_intent_log.py, test_smoke_api_fixes.py | никто не зовёт |
-| POST `/tools/intent/resolve` | `services/tool-api/app/api/admin.py:728` | — | любой активный | test_intent_log.py | никто не зовёт |
-| GET `/tools/intent/sheet` | `services/tool-api/app/api/admin.py:783` | скрипты: cmd_pull | admin.panel | test_intent_sheet.py | — |
+| GET `/tools/intent/categories` | `services/tool-api/app/api/admin.py:719` | — | любой активный | test_intent_log.py | никто не зовёт |
+| GET `/tools/intent/report` | `services/tool-api/app/api/admin.py:767` | — | audit.view | test_intent_log.py, test_smoke_api_fixes.py | никто не зовёт |
+| POST `/tools/intent/resolve` | `services/tool-api/app/api/admin.py:729` | — | любой активный | test_intent_log.py | никто не зовёт |
+| GET `/tools/intent/sheet` | `services/tool-api/app/api/admin.py:784` | скрипты: cmd_pull | admin.panel | test_intent_sheet.py | — |
 | GET `/tools/me/capabilities` | `services/tool-api/app/api/people.py:637` | чат: caps_of | любой активный | test_admin_people_actions.py, test_cm01_login.py | — |
 | GET `/tools/notes` | `services/tool-api/app/api/notes.py:260` | чат: note_confirm | notes.write | test_cm07_files.py, test_cm12_audit_cleanup.py, test_gateway_notes.py (+1) | — |
 | POST `/tools/notes` | `services/tool-api/app/api/notes.py:269` | чат: note_confirm | notes.write | test_cm07_files.py, test_cm12_audit_cleanup.py, test_gateway_notes.py (+1) | — |
@@ -172,29 +172,29 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/tools/venues` | `services/tool-api/app/api/events.py:1302` | — | любой активный | test_venues_api.py | никто не зовёт |
 | GET `/webapp` | `services/tool-api/app/pages/routes.py:114` | Mini App: home, routes; чат: profile_cmd, run_menu_action; скрипты: build, build_screen_map, chat_entries, label_of, neighbor_counts, restore_dump, ui_review, ux_audit (по шаблону) | — | server.py, test_agent_features.py, test_miniapp_master_disciplines.py (+5) | экран Mini App: HTML без данных |
 | GET `/webapp/admin` | `services/tool-api/app/pages/routes.py:253` | Mini App: routes; скрипты: ui_review | — | test_miniapp_system.py, test_static_contract.py, test_webapp_admin.py | — |
-| GET `/webapp/admin/agent` | `services/tool-api/app/api/admin.py:1354` | Mini App: admin_agent | сессия Mini App + admin.panel | server.py, test_agent_observability.py | право проверяется в теле обработчика, а не в зависимости: admin.panel |
-| POST `/webapp/admin/archive` | `services/tool-api/app/api/admin.py:1394` | Mini App: admin_archive, admin_people | сессия Mini App + participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+2) | право проверяется в теле обработчика, а не в зависимости: participants.manage |
-| POST `/webapp/admin/block` | `services/tool-api/app/api/admin.py:1522` | Mini App: admin_people | сессия Mini App + participants.manage | test_admin_people_actions.py, test_webapp_pages_js.py | право проверяется в теле обработчика, а не в зависимости: participants.manage |
-| POST `/webapp/admin/broadcast` | `services/tool-api/app/api/admin.py:1617` | Mini App: misc_broadcast | сессия Mini App + notify.send | server.py, test_broadcast_rights.py, test_cm05_notifications.py | право проверяется в теле обработчика, а не в зависимости: notify.send |
-| GET `/webapp/admin/broadcast/preview` | `services/tool-api/app/api/admin.py:1599` | Mini App: misc_broadcast | сессия Mini App + notify.send | server.py, test_broadcast_rights.py, test_cm05_notifications.py (+1) | право проверяется в теле обработчика, а не в зависимости: notify.send |
-| POST `/webapp/admin/discipline` | `services/tool-api/app/api/admin.py:1006` | Mini App: admin_disciplines | сессия Mini App + participants.manage | server.py, test_master_role.py | право проверяется в теле обработчика, а не в зависимости: participants.manage |
+| GET `/webapp/admin/agent` | `services/tool-api/app/api/admin.py:1355` | Mini App: admin_agent | сессия Mini App + admin.panel | server.py, test_agent_observability.py | право проверяется в теле обработчика, а не в зависимости: admin.panel |
+| POST `/webapp/admin/archive` | `services/tool-api/app/api/admin.py:1395` | Mini App: admin_archive, admin_people | сессия Mini App + participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+2) | право проверяется в теле обработчика, а не в зависимости: participants.manage |
+| POST `/webapp/admin/block` | `services/tool-api/app/api/admin.py:1523` | Mini App: admin_people | сессия Mini App + participants.manage | test_admin_people_actions.py, test_webapp_pages_js.py | право проверяется в теле обработчика, а не в зависимости: participants.manage |
+| POST `/webapp/admin/broadcast` | `services/tool-api/app/api/admin.py:1618` | Mini App: misc_broadcast | сессия Mini App + notify.send | server.py, test_broadcast_rights.py, test_cm05_notifications.py | право проверяется в теле обработчика, а не в зависимости: notify.send |
+| GET `/webapp/admin/broadcast/preview` | `services/tool-api/app/api/admin.py:1600` | Mini App: misc_broadcast | сессия Mini App + notify.send | server.py, test_broadcast_rights.py, test_cm05_notifications.py (+1) | право проверяется в теле обработчика, а не в зависимости: notify.send |
+| POST `/webapp/admin/discipline` | `services/tool-api/app/api/admin.py:1007` | Mini App: admin_disciplines | сессия Mini App + participants.manage | server.py, test_master_role.py | право проверяется в теле обработчика, а не в зависимости: participants.manage |
 | GET `/webapp/admin/dues` | `services/tool-api/app/api/finance.py:110` | Mini App: admin_dues | сессия Mini App + budget.write | server.py, test_dues_admin_ui.py, test_webapp_admin_pages.py | право проверяется в теле обработчика, а не в зависимости: budget.write |
 | POST `/webapp/admin/dues/accrue` | `services/tool-api/app/api/finance.py:174` | Mini App: admin_dues | сессия Mini App + budget.write | server.py, test_dues_admin_ui.py, test_webapp_admin_pages.py | право проверяется в теле обработчика, а не в зависимости: budget.write |
-| GET `/webapp/admin/feedback` | `services/tool-api/app/api/admin.py:1177` | Mini App: admin_feedback | сессия Mini App + feedback.triage | server.py, test_feedback_attachment.py | право проверяется в теле обработчика, а не в зависимости: feedback.triage |
-| POST `/webapp/admin/feedback/decide` | `services/tool-api/app/api/admin.py:1189` | Mini App: admin_feedback | сессия Mini App + feedback.triage | test_feedback_open_only.py, test_webapp_merge_deps.py | право проверяется в теле обработчика, а не в зависимости: feedback.triage |
-| POST `/webapp/admin/grant` | `services/tool-api/app/api/admin.py:997` | Mini App: admin_people, admin_rights | сессия Mini App + participants.manage | server.py, test_master_role.py, test_miniapp_master_grant.py (+3) | право проверяется в теле обработчика, а не в зависимости: participants.manage |
-| POST `/webapp/admin/invite` | `services/tool-api/app/api/admin.py:1122` | Mini App: admin_invites | сессия Mini App + registration.code.issue | server.py, test_admin_archive_chat.py, test_admin_invites.py (+9) | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
-| GET `/webapp/admin/invite-candidates` | `services/tool-api/app/api/admin.py:1057` | Mini App: admin_invites | сессия Mini App + registration.code.issue | server.py, test_webapp_admin_pages.py, test_webapp_stand_invite.py | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
-| POST `/webapp/admin/invite-revoke` | `services/tool-api/app/api/admin.py:1170` | Mini App: admin_invites | сессия Mini App + registration.code.issue | server.py, test_admin_archive_chat.py, test_admin_invites.py (+2) | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
-| GET `/webapp/admin/invites` | `services/tool-api/app/api/admin.py:1050` | Mini App: admin_event_types | сессия Mini App + registration.code.issue | test_admin_archive_chat.py, test_admin_invites.py | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
-| GET `/webapp/admin/notifications/settings` | `services/tool-api/app/api/admin.py:1557` | Mini App: admin_notifications | сессия Mini App + admin.panel | server.py, test_notification_defaults.py, test_webapp_admin_pages.py | право проверяется в теле обработчика, а не в зависимости: admin.panel |
-| POST `/webapp/admin/notifications/settings` | `services/tool-api/app/api/admin.py:1567` | Mini App: admin_notifications | сессия Mini App + admin.panel | server.py, test_notification_defaults.py, test_webapp_admin_pages.py | право проверяется в теле обработчика, а не в зависимости: admin.panel |
-| GET `/webapp/admin/overview` | `services/tool-api/app/api/admin.py:922` | Mini App: admin_archive, admin_core, admin_feedback, admin_invites, admin_rights, money_script | сессия Mini App | server.py, test_miniapp_archive_rights.py, test_miniapp_audit_rights.py (+9) | — |
-| POST `/webapp/admin/person` | `services/tool-api/app/api/admin.py:1041` | Mini App: admin_people, admin_rights | сессия Mini App + participants.view | server.py, test_participants_card.py, test_webapp_admin_pages.py | право проверяется в теле обработчика, а не в зависимости: participants.view |
-| POST `/webapp/admin/person-new` | `services/tool-api/app/api/admin.py:1074` | Mini App: admin_invites | сессия Mini App + registration.code.issue | server.py, test_admin_new_person.py, test_cm01_login.py (+3) | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
-| POST `/webapp/admin/reconcile` | `services/tool-api/app/api/admin.py:399` | Mini App: misc_reconcile | сессия Mini App + budget.import | server.py | право проверяется в теле обработчика, а не в зависимости: budget.import |
-| GET `/webapp/admin/services` | `services/tool-api/app/api/admin.py:1305` | Mini App: services | сессия Mini App + admin.panel | server.py, test_cm08_miniapp.py, test_cm11_degradation.py | право проверяется в теле обработчика, а не в зависимости: admin.panel |
-| POST `/webapp/admin/sheet-retry` | `services/tool-api/app/api/admin.py:1024` | — | сессия Mini App + budget.write | test_webapp_sheet_retry.py | право проверяется в теле обработчика, а не в зависимости: budget.write; никто не зовёт |
+| GET `/webapp/admin/feedback` | `services/tool-api/app/api/admin.py:1178` | Mini App: admin_feedback | сессия Mini App + feedback.triage | server.py, test_feedback_attachment.py | право проверяется в теле обработчика, а не в зависимости: feedback.triage |
+| POST `/webapp/admin/feedback/decide` | `services/tool-api/app/api/admin.py:1190` | Mini App: admin_feedback | сессия Mini App + feedback.triage | test_feedback_open_only.py, test_webapp_merge_deps.py | право проверяется в теле обработчика, а не в зависимости: feedback.triage |
+| POST `/webapp/admin/grant` | `services/tool-api/app/api/admin.py:998` | Mini App: admin_people, admin_rights | сессия Mini App + participants.manage | server.py, test_master_role.py, test_miniapp_master_grant.py (+3) | право проверяется в теле обработчика, а не в зависимости: participants.manage |
+| POST `/webapp/admin/invite` | `services/tool-api/app/api/admin.py:1123` | Mini App: admin_invites | сессия Mini App + registration.code.issue | server.py, test_admin_archive_chat.py, test_admin_invites.py (+9) | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
+| GET `/webapp/admin/invite-candidates` | `services/tool-api/app/api/admin.py:1058` | Mini App: admin_invites | сессия Mini App + registration.code.issue | server.py, test_webapp_admin_pages.py, test_webapp_stand_invite.py | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
+| POST `/webapp/admin/invite-revoke` | `services/tool-api/app/api/admin.py:1171` | Mini App: admin_invites | сессия Mini App + registration.code.issue | server.py, test_admin_archive_chat.py, test_admin_invites.py (+2) | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
+| GET `/webapp/admin/invites` | `services/tool-api/app/api/admin.py:1051` | Mini App: admin_event_types | сессия Mini App + registration.code.issue | test_admin_archive_chat.py, test_admin_invites.py | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
+| GET `/webapp/admin/notifications/settings` | `services/tool-api/app/api/admin.py:1558` | Mini App: admin_notifications | сессия Mini App + admin.panel | server.py, test_notification_defaults.py, test_webapp_admin_pages.py | право проверяется в теле обработчика, а не в зависимости: admin.panel |
+| POST `/webapp/admin/notifications/settings` | `services/tool-api/app/api/admin.py:1568` | Mini App: admin_notifications | сессия Mini App + admin.panel | server.py, test_notification_defaults.py, test_webapp_admin_pages.py | право проверяется в теле обработчика, а не в зависимости: admin.panel |
+| GET `/webapp/admin/overview` | `services/tool-api/app/api/admin.py:923` | Mini App: admin_archive, admin_core, admin_feedback, admin_invites, admin_rights, money_script | сессия Mini App | server.py, test_miniapp_archive_rights.py, test_miniapp_audit_rights.py (+9) | — |
+| POST `/webapp/admin/person` | `services/tool-api/app/api/admin.py:1042` | Mini App: admin_people, admin_rights | сессия Mini App + participants.view | server.py, test_participants_card.py, test_webapp_admin_pages.py | право проверяется в теле обработчика, а не в зависимости: participants.view |
+| POST `/webapp/admin/person-new` | `services/tool-api/app/api/admin.py:1075` | Mini App: admin_invites | сессия Mini App + registration.code.issue | server.py, test_admin_new_person.py, test_cm01_login.py (+3) | право проверяется в теле обработчика, а не в зависимости: registration.code.issue |
+| POST `/webapp/admin/reconcile` | `services/tool-api/app/api/admin.py:400` | Mini App: misc_reconcile | сессия Mini App + budget.import | server.py | право проверяется в теле обработчика, а не в зависимости: budget.import |
+| GET `/webapp/admin/services` | `services/tool-api/app/api/admin.py:1306` | Mini App: services | сессия Mini App + admin.panel | server.py, test_cm08_miniapp.py, test_cm11_degradation.py | право проверяется в теле обработчика, а не в зависимости: admin.panel |
+| POST `/webapp/admin/sheet-retry` | `services/tool-api/app/api/admin.py:1025` | — | сессия Mini App + budget.write | test_webapp_sheet_retry.py | право проверяется в теле обработчика, а не в зависимости: budget.write; никто не зовёт |
 | GET `/webapp/admin/t/agent` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: intent_report, ui_review, ux_audit | — | server.py, test_agent_observability.py, test_miniapp_hub.py (+1) | раздел из реестра app/webapp.py:SECTIONS |
 | GET `/webapp/admin/t/archive` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review | — | server.py, test_miniapp_archive_rights.py, test_miniapp_hub.py (+3) | раздел из реестра app/webapp.py:SECTIONS |
 | GET `/webapp/admin/t/audit` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review, ux_audit | — | server.py, test_miniapp_audit_rights.py, test_miniapp_hub.py (+1) | раздел из реестра app/webapp.py:SECTIONS |
@@ -206,11 +206,11 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/webapp/admin/t/notifications` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review | — | server.py, test_miniapp_hub.py, test_ui_review.py (+1) | раздел из реестра app/webapp.py:SECTIONS |
 | GET `/webapp/admin/t/people` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review, ux_audit | — | server.py, test_miniapp_hub.py, test_miniapp_js_behavior.py (+7) | раздел из реестра app/webapp.py:SECTIONS |
 | GET `/webapp/admin/t/rights` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review | — | server.py, test_miniapp_hub.py, test_miniapp_rights_screen.py (+2) | раздел из реестра app/webapp.py:SECTIONS |
-| POST `/webapp/admin/tariff` | `services/tool-api/app/api/admin.py:1016` | Mini App: admin_dues, admin_people | сессия Mini App + budget.write | test_dues_admin_ui.py, test_webapp_admin_actions.py, test_webapp_admin_pages.py (+1) | право проверяется в теле обработчика, а не в зависимости: budget.write |
-| POST `/webapp/admin/unarchive` | `services/tool-api/app/api/admin.py:1446` | Mini App: admin_archive | сессия Mini App + participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+1) | право проверяется в теле обработчика, а не в зависимости: participants.manage |
+| POST `/webapp/admin/tariff` | `services/tool-api/app/api/admin.py:1017` | Mini App: admin_dues, admin_people | сессия Mini App + budget.write | test_dues_admin_ui.py, test_webapp_admin_actions.py, test_webapp_admin_pages.py (+1) | право проверяется в теле обработчика, а не в зависимости: budget.write |
+| POST `/webapp/admin/unarchive` | `services/tool-api/app/api/admin.py:1447` | Mini App: admin_archive | сессия Mini App + participants.manage | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+1) | право проверяется в теле обработчика, а не в зависимости: participants.manage |
 | GET `/webapp/assign` | `services/tool-api/app/pages/routes.py:301` | Mini App: misc_slots_result, routes; скрипты: ui_review | — | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | — |
 | POST `/webapp/assign` | `services/tool-api/app/api/events.py:1382` | Mini App: misc_slots_result, routes; скрипты: ui_review | сессия Mini App + schedule.write | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | право проверяется в теле обработчика, а не в зависимости: schedule.write |
-| POST `/webapp/auth` | `services/tool-api/app/api/webapp_api.py:35` | Mini App: webapp-shell.js; скрипты: issue_tokens | — | polls_helpers.py, server.py, test_admin_archive_chat.py (+45) | — |
+| POST `/webapp/auth` | `services/tool-api/app/api/webapp_api.py:35` | Mini App: webapp-shell.js; скрипты: issue_tokens | — | polls_helpers.py, server.py, test_admin_archive_chat.py (+46) | — |
 | POST `/webapp/availability/clear` | `services/tool-api/app/api/schedule.py:1787` | Mini App: week_marks, week_sheet_load, week_template | сессия Mini App | server.py, test_webapp_availability_clear.py, test_webapp_grid.py (+1) | — |
 | POST `/webapp/availability/sheet` | `services/tool-api/app/api/schedule.py:1406` | — | сессия Mini App | нет | никто не зовёт |
 | POST `/webapp/availability/sheet/load` | `services/tool-api/app/api/schedule.py:1596` | Mini App: week_sheet_load | сессия Mini App | server.py, test_webapp_sheet_load.py | — |
@@ -232,30 +232,30 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/webapp/events/types` | `services/tool-api/app/api/webapp_events.py:405` | Mini App: admin_event_types | сессия Mini App + calendar.write + Типы и цвета настраивает организатор. | server.py, test_miniapp_event_types.py | право проверяется в теле обработчика, а не в зависимости: calendar.write, Типы и цвета настраивает организатор. |
 | POST `/webapp/events/types` | `services/tool-api/app/api/webapp_events.py:418` | Mini App: admin_event_types | сессия Mini App + calendar.write + Типы и цвета настраивает организатор. | server.py, test_miniapp_event_types.py | право проверяется в теле обработчика, а не в зависимости: calendar.write, Типы и цвета настраивает организатор. |
 | GET `/webapp/feedback` | `services/tool-api/app/pages/routes.py:134` | Mini App: home, misc_feedback, routes; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_feedback.py, test_feedback_attachment.py (+3) | экран Mini App: HTML без данных |
-| POST `/webapp/feedback` | `services/tool-api/app/api/admin.py:881` | Mini App: home, misc_feedback, routes; скрипты: build_screen_map, ui_review, ux_audit | сессия Mini App + feedback.send | server.py, test_feedback.py, test_feedback_attachment.py (+3) | право проверяется в теле обработчика, а не в зависимости: feedback.send |
-| GET `/webapp/feedback/mine` | `services/tool-api/app/api/admin.py:899` | Mini App: misc_feedback | сессия Mini App | server.py, test_feedback.py, test_feedback_attachment.py (+2) | — |
+| POST `/webapp/feedback` | `services/tool-api/app/api/admin.py:882` | Mini App: home, misc_feedback, routes; скрипты: build_screen_map, ui_review, ux_audit | сессия Mini App + feedback.send | server.py, test_feedback.py, test_feedback_attachment.py (+3) | право проверяется в теле обработчика, а не в зависимости: feedback.send |
+| GET `/webapp/feedback/mine` | `services/tool-api/app/api/admin.py:900` | Mini App: misc_feedback | сессия Mini App | server.py, test_feedback.py, test_feedback_attachment.py (+2) | — |
 | POST `/webapp/feedback/presign` | `services/tool-api/app/api/feedback.py:89` | Mini App: misc_feedback | сессия Mini App + feedback.send | server.py, test_feedback_attachment.py | право проверяется в теле обработчика, а не в зависимости: feedback.send |
 | GET `/webapp/file` | `services/tool-api/app/pages/routes.py:197` | Mini App: admin_feedback, files_folder, files_grid, routes; скрипты: build_screen_map, main, open_file_page, pinch_probe_file, pinch_probe_screens, start_stand, ui_review | — | server.py, test_miniapp_files_download.py, test_miniapp_files_drive_card.py (+4) | экран Mini App: HTML без данных |
 | GET `/webapp/files` | `services/tool-api/app/pages/routes.py:182` | Mini App: files_actions, files_file, files_folder, home, kit, routes; скрипты: build_screen_map, ui_review | — | server.py, test_agent_task.py, test_files_studio_roles.py (+13) | экран Mini App: HTML без данных |
-| POST `/webapp/files/commit` | `services/tool-api/app/api/files.py:393` | Mini App: files_upload | сессия Mini App + files.access | server.py, test_files_delete.py, test_webapp_files.py (+3) | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/files/link` | `services/tool-api/app/api/files.py:443` | Mini App: files_link | сессия Mini App + files.access | server.py, test_files_delete.py, test_webapp_files_link_api.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/files/commit` | `services/tool-api/app/api/files.py:393` | Mini App: files_upload | сессия Mini App + files.access | server.py, test_files_delete.py, test_files_orphans_garage.py (+4) | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/files/link` | `services/tool-api/app/api/files.py:448` | Mini App: files_link | сессия Mini App + files.access | server.py, test_files_delete.py, test_webapp_files_link_api.py | право проверяется в теле обработчика, а не в зависимости: files.access |
 | GET `/webapp/files/list` | `services/tool-api/app/api/files.py:340` | Mini App: files, files_tree | сессия Mini App + files.access | server.py, test_files_delete.py, test_files_studio_roles.py (+4) | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/files/presign` | `services/tool-api/app/api/files.py:353` | Mini App: files_upload | сессия Mini App + files.access | server.py, test_files_delete.py, test_webapp_files.py (+4) | право проверяется в теле обработчика, а не в зависимости: files.access |
-| GET `/webapp/files/search` | `services/tool-api/app/api/files.py:498` | Mini App: files, files_folder | сессия Mini App + files.access | server.py, test_files_delete.py, test_miniapp_files_search.py (+3) | право проверяется в теле обработчика, а не в зависимости: files.access |
-| DELETE `/webapp/files/{file_id}` | `services/tool-api/app/api/files.py:529` | Mini App: files, files_folder, files_link, files_tree, files_upload | сессия Mini App + files.access | server.py, test_files_delete.py, test_files_studio_roles.py (+9) | право проверяется в теле обработчика, а не в зависимости: files.access |
-| GET `/webapp/files/{file_id}/access` | `services/tool-api/app/api/files.py:975` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_files_studio_roles.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/files/{file_id}/access` | `services/tool-api/app/api/files.py:950` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_files_studio_roles.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/files/{file_id}/access/revoke` | `services/tool-api/app/api/files.py:964` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| GET `/webapp/files/{file_id}/link` | `services/tool-api/app/api/files.py:863` | Mini App: files_file, files_folder | сессия Mini App + files.access | server.py, test_miniapp_shell_contract.py, test_webapp_files_link.py (+1) | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/files/{file_id}/meta` | `services/tool-api/app/api/files.py:469` | Mini App: files_file | сессия Mini App + files.access | server.py, test_miniapp_files_drive_card.py, test_webapp_files_meta.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| GET `/webapp/files/{file_id}/view` | `services/tool-api/app/api/files.py:797` | Mini App: admin_feedback, files_file | сессия Mini App + files.access | server.py, test_feedback_attachment.py, test_files_studio_roles.py (+2) | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/files/presign` | `services/tool-api/app/api/files.py:353` | Mini App: files_upload | сессия Mini App + files.access | server.py, test_files_delete.py, test_files_orphans_garage.py (+5) | право проверяется в теле обработчика, а не в зависимости: files.access |
+| GET `/webapp/files/search` | `services/tool-api/app/api/files.py:503` | Mini App: files, files_folder | сессия Mini App + files.access | server.py, test_files_delete.py, test_miniapp_files_search.py (+3) | право проверяется в теле обработчика, а не в зависимости: files.access |
+| DELETE `/webapp/files/{file_id}` | `services/tool-api/app/api/files.py:534` | Mini App: files, files_folder, files_link, files_tree, files_upload | сессия Mini App + files.access | server.py, test_files_delete.py, test_files_orphans_garage.py (+10) | право проверяется в теле обработчика, а не в зависимости: files.access |
+| GET `/webapp/files/{file_id}/access` | `services/tool-api/app/api/files.py:980` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_files_studio_roles.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/files/{file_id}/access` | `services/tool-api/app/api/files.py:955` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_files_studio_roles.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/files/{file_id}/access/revoke` | `services/tool-api/app/api/files.py:969` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| GET `/webapp/files/{file_id}/link` | `services/tool-api/app/api/files.py:868` | Mini App: files_file, files_folder | сессия Mini App + files.access | server.py, test_miniapp_shell_contract.py, test_webapp_files_link.py (+1) | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/files/{file_id}/meta` | `services/tool-api/app/api/files.py:474` | Mini App: files_file | сессия Mini App + files.access | server.py, test_miniapp_files_drive_card.py, test_webapp_files_meta.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| GET `/webapp/files/{file_id}/view` | `services/tool-api/app/api/files.py:802` | Mini App: admin_feedback, files_file | сессия Mini App + files.access | server.py, test_feedback_attachment.py, test_files_studio_roles.py (+2) | право проверяется в теле обработчика, а не в зависимости: files.access |
 | GET `/webapp/folder` | `services/tool-api/app/pages/routes.py:192` | Mini App: files_tree, routes; чат: _zip_refusal_text, cmd_zip; скрипты: build_screen_map, ui_review | — | server.py, test_miniapp_files_download.py, test_miniapp_files_folder_drive.py (+6) | экран Mini App: HTML без данных |
-| GET `/webapp/folder/{folder_id}/files` | `services/tool-api/app/api/files.py:661` | Mini App: files_folder | сессия Mini App + files.access | server.py, test_folder_order.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/folder/{folder_id}/order` | `services/tool-api/app/api/files.py:683` | Mini App: files_folder | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_folder_order.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| GET `/webapp/folders` | `services/tool-api/app/api/files.py:787` | Mini App: files_actions, files_tree, files_upload | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_webapp_files_tree.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/folders` | `services/tool-api/app/api/files.py:915` | Mini App: files_actions, files_tree, files_upload | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_webapp_files_tree.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/folders/{folder_id}/delete` | `services/tool-api/app/api/files.py:939` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/folders/{folder_id}/rename` | `services/tool-api/app/api/files.py:927` | Mini App: files_tree | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| GET `/webapp/folder/{folder_id}/files` | `services/tool-api/app/api/files.py:666` | Mini App: files_folder | сессия Mini App + files.access | server.py, test_folder_order.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/folder/{folder_id}/order` | `services/tool-api/app/api/files.py:688` | Mini App: files_folder | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_folder_order.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| GET `/webapp/folders` | `services/tool-api/app/api/files.py:792` | Mini App: files_actions, files_tree, files_upload | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_webapp_files_tree.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/folders` | `services/tool-api/app/api/files.py:920` | Mini App: files_actions, files_tree, files_upload | сессия Mini App + files.access | server.py, test_files_actions_screen.py, test_webapp_files_tree.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/folders/{folder_id}/delete` | `services/tool-api/app/api/files.py:944` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/folders/{folder_id}/rename` | `services/tool-api/app/api/files.py:932` | Mini App: files_tree | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
 | GET `/webapp/form-data` | `services/tool-api/app/api/webapp_api.py:151` | Mini App: admin_disciplines | сессия Mini App | server.py, test_master_role.py, test_webapp_search.py | — |
 | GET `/webapp/grid` | `services/tool-api/app/api/schedule.py:61` | Mini App: week_summary | сессия Mini App + schedule.read.all | server.py, test_cm10_reports.py, test_miniapp_system.py (+3) | право проверяется в теле обработчика, а не в зависимости: schedule.read.all |
 | GET `/webapp/home` | `services/tool-api/app/pages/routes.py:82` | Mini App: events, kit, layout, person, polls_mine, routes, webapp-shell.js; чат: _show_open_card, ensure_menu_button, main, with_home; скрипты: build_screen_map, label_of, ui_review, ux_audit | — | server.py, test_agent_task.py, test_miniapp_home_loading.py (+8) | экран Mini App: HTML без данных |
@@ -319,8 +319,8 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/webapp/slots` | `services/tool-api/app/api/schedule.py:1775` | Mini App: misc_slots_denied, misc_slots_discipline, routes, week_summary; чат: answer_slots, availability, run_menu_action; скрипты: build_screen_map, ui_review, ux_audit | сессия Mini App | server.py, test_agent_task.py, test_gateway_slots_entry.py (+5) | — |
 | POST `/webapp/slots/find` | `services/tool-api/app/api/schedule.py:1189` | Mini App: misc_slots | сессия Mini App + schedule.slots | server.py, test_miniapp_slots.py, test_org_miniapp_screens.py | право проверяется в теле обработчика, а не в зависимости: schedule.slots |
 | GET `/webapp/slots/people` | `services/tool-api/app/api/schedule.py:1152` | Mini App: misc_slots | сессия Mini App + schedule.slots | server.py, test_master_role.py, test_miniapp_master_slots.py (+1) | право проверяется в теле обработчика, а не в зависимости: schedule.slots |
-| GET `/webapp/tags/pending` | `services/tool-api/app/api/files.py:991` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
-| POST `/webapp/tags/{tag_id}/approve` | `services/tool-api/app/api/files.py:1000` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| GET `/webapp/tags/pending` | `services/tool-api/app/api/files.py:996` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
+| POST `/webapp/tags/{tag_id}/approve` | `services/tool-api/app/api/files.py:1005` | Mini App: files_actions | сессия Mini App + files.access | server.py, test_files_actions_screen.py | право проверяется в теле обработчика, а не в зависимости: files.access |
 | GET `/webapp/tg.js` | `services/tool-api/app/api/webapp_api.py:60` | Mini App: layout | — | server.py, test_cm08_miniapp.py, test_webapp_assets.py (+1) | — |
 | GET `/webapp/tx` | `services/tool-api/app/pages/routes.py:119` | Mini App: home_loading, money, money_script, routes; чат: run_menu_action; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_agent_task.py, test_miniapp_js_behavior.py (+2) | экран Mini App: HTML без данных |
 | POST `/webapp/tx/save` | `services/tool-api/app/api/budget.py:518` | Mini App: money_tx_script, routes | сессия Mini App + budget.write | server.py, test_cm08_miniapp.py, test_org_miniapp_screens.py (+1) | право проверяется в теле обработчика, а не в зависимости: budget.write |
@@ -564,7 +564,7 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | GET `/webapp/admin/t/people` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review, ux_audit | — | server.py, test_miniapp_hub.py, test_miniapp_js_behavior.py (+7) | раздел из реестра app/webapp.py:SECTIONS |
 | GET `/webapp/admin/t/rights` | `services/tool-api/app/pages/routes.py:260` | Mini App: routes (по шаблону); скрипты: ui_review | — | server.py, test_miniapp_hub.py, test_miniapp_rights_screen.py (+2) | раздел из реестра app/webapp.py:SECTIONS |
 | GET `/webapp/assign` | `services/tool-api/app/pages/routes.py:301` | Mini App: misc_slots_result, routes; скрипты: ui_review | — | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) | — |
-| POST `/webapp/auth` | `services/tool-api/app/api/webapp_api.py:35` | Mini App: webapp-shell.js; скрипты: issue_tokens | — | polls_helpers.py, server.py, test_admin_archive_chat.py (+45) | — |
+| POST `/webapp/auth` | `services/tool-api/app/api/webapp_api.py:35` | Mini App: webapp-shell.js; скрипты: issue_tokens | — | polls_helpers.py, server.py, test_admin_archive_chat.py (+46) | — |
 | POST `/webapp/boot` | `services/tool-api/app/api/webapp_api.py:100` | Mini App: layout, webapp-shell.js | — | test_miniapp_net_guard.py, test_webapp_boot.py | — |
 | GET `/webapp/broadcast` | `services/tool-api/app/pages/routes.py:167` | Mini App: routes; скрипты: build_screen_map, ui_review, ux_audit | — | server.py, test_broadcast_rights.py, test_miniapp_broadcast.py (+3) | экран Mini App: HTML без данных |
 | GET `/webapp/days` | `services/tool-api/app/pages/routes.py:286` | Mini App: routes; чат: _buttons_with_week, send_menu; скрипты: ui_review | — | test_miniapp_system.py, test_static_contract.py, test_webapp_merge_deps.py (+1) | — |
@@ -616,55 +616,55 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 
 | Действие | Точка входа | Право | Сессия | Тест |
 |---|---|---|---|---|
-| GET `/webapp/admin/agent` | `services/tool-api/app/api/admin.py:1354` | admin.panel | сессия Mini App | server.py, test_agent_observability.py |
-| POST `/webapp/admin/archive` | `services/tool-api/app/api/admin.py:1394` | participants.manage | сессия Mini App | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+2) |
-| POST `/webapp/admin/block` | `services/tool-api/app/api/admin.py:1522` | participants.manage | сессия Mini App | test_admin_people_actions.py, test_webapp_pages_js.py |
-| POST `/webapp/admin/broadcast` | `services/tool-api/app/api/admin.py:1617` | notify.send | сессия Mini App | server.py, test_broadcast_rights.py, test_cm05_notifications.py |
-| GET `/webapp/admin/broadcast/preview` | `services/tool-api/app/api/admin.py:1599` | notify.send | сессия Mini App | server.py, test_broadcast_rights.py, test_cm05_notifications.py (+1) |
-| POST `/webapp/admin/discipline` | `services/tool-api/app/api/admin.py:1006` | participants.manage | сессия Mini App | server.py, test_master_role.py |
+| GET `/webapp/admin/agent` | `services/tool-api/app/api/admin.py:1355` | admin.panel | сессия Mini App | server.py, test_agent_observability.py |
+| POST `/webapp/admin/archive` | `services/tool-api/app/api/admin.py:1395` | participants.manage | сессия Mini App | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+2) |
+| POST `/webapp/admin/block` | `services/tool-api/app/api/admin.py:1523` | participants.manage | сессия Mini App | test_admin_people_actions.py, test_webapp_pages_js.py |
+| POST `/webapp/admin/broadcast` | `services/tool-api/app/api/admin.py:1618` | notify.send | сессия Mini App | server.py, test_broadcast_rights.py, test_cm05_notifications.py |
+| GET `/webapp/admin/broadcast/preview` | `services/tool-api/app/api/admin.py:1600` | notify.send | сессия Mini App | server.py, test_broadcast_rights.py, test_cm05_notifications.py (+1) |
+| POST `/webapp/admin/discipline` | `services/tool-api/app/api/admin.py:1007` | participants.manage | сессия Mini App | server.py, test_master_role.py |
 | GET `/webapp/admin/dues` | `services/tool-api/app/api/finance.py:110` | budget.write | сессия Mini App | server.py, test_dues_admin_ui.py, test_webapp_admin_pages.py |
 | POST `/webapp/admin/dues/accrue` | `services/tool-api/app/api/finance.py:174` | budget.write | сессия Mini App | server.py, test_dues_admin_ui.py, test_webapp_admin_pages.py |
-| GET `/webapp/admin/feedback` | `services/tool-api/app/api/admin.py:1177` | feedback.triage | сессия Mini App | server.py, test_feedback_attachment.py |
-| POST `/webapp/admin/feedback/decide` | `services/tool-api/app/api/admin.py:1189` | feedback.triage | сессия Mini App | test_feedback_open_only.py, test_webapp_merge_deps.py |
-| POST `/webapp/admin/grant` | `services/tool-api/app/api/admin.py:997` | participants.manage | сессия Mini App | server.py, test_master_role.py, test_miniapp_master_grant.py (+3) |
-| POST `/webapp/admin/invite` | `services/tool-api/app/api/admin.py:1122` | registration.code.issue | сессия Mini App | server.py, test_admin_archive_chat.py, test_admin_invites.py (+9) |
-| GET `/webapp/admin/invite-candidates` | `services/tool-api/app/api/admin.py:1057` | registration.code.issue | сессия Mini App | server.py, test_webapp_admin_pages.py, test_webapp_stand_invite.py |
-| POST `/webapp/admin/invite-revoke` | `services/tool-api/app/api/admin.py:1170` | registration.code.issue | сессия Mini App | server.py, test_admin_archive_chat.py, test_admin_invites.py (+2) |
-| GET `/webapp/admin/invites` | `services/tool-api/app/api/admin.py:1050` | registration.code.issue | сессия Mini App | test_admin_archive_chat.py, test_admin_invites.py |
-| GET `/webapp/admin/notifications/settings` | `services/tool-api/app/api/admin.py:1557` | admin.panel | сессия Mini App | server.py, test_notification_defaults.py, test_webapp_admin_pages.py |
-| POST `/webapp/admin/notifications/settings` | `services/tool-api/app/api/admin.py:1567` | admin.panel | сессия Mini App | server.py, test_notification_defaults.py, test_webapp_admin_pages.py |
-| POST `/webapp/admin/person` | `services/tool-api/app/api/admin.py:1041` | participants.view | сессия Mini App | server.py, test_participants_card.py, test_webapp_admin_pages.py |
-| POST `/webapp/admin/person-new` | `services/tool-api/app/api/admin.py:1074` | registration.code.issue | сессия Mini App | server.py, test_admin_new_person.py, test_cm01_login.py (+3) |
-| POST `/webapp/admin/reconcile` | `services/tool-api/app/api/admin.py:399` | budget.import | сессия Mini App | server.py |
-| GET `/webapp/admin/services` | `services/tool-api/app/api/admin.py:1305` | admin.panel | сессия Mini App | server.py, test_cm08_miniapp.py, test_cm11_degradation.py |
-| POST `/webapp/admin/sheet-retry` | `services/tool-api/app/api/admin.py:1024` | budget.write | сессия Mini App | test_webapp_sheet_retry.py |
-| POST `/webapp/admin/tariff` | `services/tool-api/app/api/admin.py:1016` | budget.write | сессия Mini App | test_dues_admin_ui.py, test_webapp_admin_actions.py, test_webapp_admin_pages.py (+1) |
-| POST `/webapp/admin/unarchive` | `services/tool-api/app/api/admin.py:1446` | participants.manage | сессия Mini App | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+1) |
+| GET `/webapp/admin/feedback` | `services/tool-api/app/api/admin.py:1178` | feedback.triage | сессия Mini App | server.py, test_feedback_attachment.py |
+| POST `/webapp/admin/feedback/decide` | `services/tool-api/app/api/admin.py:1190` | feedback.triage | сессия Mini App | test_feedback_open_only.py, test_webapp_merge_deps.py |
+| POST `/webapp/admin/grant` | `services/tool-api/app/api/admin.py:998` | participants.manage | сессия Mini App | server.py, test_master_role.py, test_miniapp_master_grant.py (+3) |
+| POST `/webapp/admin/invite` | `services/tool-api/app/api/admin.py:1123` | registration.code.issue | сессия Mini App | server.py, test_admin_archive_chat.py, test_admin_invites.py (+9) |
+| GET `/webapp/admin/invite-candidates` | `services/tool-api/app/api/admin.py:1058` | registration.code.issue | сессия Mini App | server.py, test_webapp_admin_pages.py, test_webapp_stand_invite.py |
+| POST `/webapp/admin/invite-revoke` | `services/tool-api/app/api/admin.py:1171` | registration.code.issue | сессия Mini App | server.py, test_admin_archive_chat.py, test_admin_invites.py (+2) |
+| GET `/webapp/admin/invites` | `services/tool-api/app/api/admin.py:1051` | registration.code.issue | сессия Mini App | test_admin_archive_chat.py, test_admin_invites.py |
+| GET `/webapp/admin/notifications/settings` | `services/tool-api/app/api/admin.py:1558` | admin.panel | сессия Mini App | server.py, test_notification_defaults.py, test_webapp_admin_pages.py |
+| POST `/webapp/admin/notifications/settings` | `services/tool-api/app/api/admin.py:1568` | admin.panel | сессия Mini App | server.py, test_notification_defaults.py, test_webapp_admin_pages.py |
+| POST `/webapp/admin/person` | `services/tool-api/app/api/admin.py:1042` | participants.view | сессия Mini App | server.py, test_participants_card.py, test_webapp_admin_pages.py |
+| POST `/webapp/admin/person-new` | `services/tool-api/app/api/admin.py:1075` | registration.code.issue | сессия Mini App | server.py, test_admin_new_person.py, test_cm01_login.py (+3) |
+| POST `/webapp/admin/reconcile` | `services/tool-api/app/api/admin.py:400` | budget.import | сессия Mini App | server.py |
+| GET `/webapp/admin/services` | `services/tool-api/app/api/admin.py:1306` | admin.panel | сессия Mini App | server.py, test_cm08_miniapp.py, test_cm11_degradation.py |
+| POST `/webapp/admin/sheet-retry` | `services/tool-api/app/api/admin.py:1025` | budget.write | сессия Mini App | test_webapp_sheet_retry.py |
+| POST `/webapp/admin/tariff` | `services/tool-api/app/api/admin.py:1017` | budget.write | сессия Mini App | test_dues_admin_ui.py, test_webapp_admin_actions.py, test_webapp_admin_pages.py (+1) |
+| POST `/webapp/admin/unarchive` | `services/tool-api/app/api/admin.py:1447` | participants.manage | сессия Mini App | test_admin_archive_chat.py, test_admin_people_actions.py, test_miniapp_archive_rights.py (+1) |
 | POST `/webapp/assign` | `services/tool-api/app/api/events.py:1382` | schedule.write | сессия Mini App | server.py, test_agent_task.py, test_gateway_agent_plan.py (+2) |
 | GET `/webapp/events/card` | `services/tool-api/app/api/webapp_events.py:164` | schedule.read.all, Календарь закрыт: нет права на расписание. | сессия Mini App | server.py, test_event_card_api.py |
 | GET `/webapp/events/list` | `services/tool-api/app/api/webapp_events.py:289` | schedule.read.all, Календарь закрыт: нет права на расписание. | сессия Mini App | server.py, test_events_list_window.py |
 | GET `/webapp/events/types` | `services/tool-api/app/api/webapp_events.py:405` | calendar.write, Типы и цвета настраивает организатор. | сессия Mini App | server.py, test_miniapp_event_types.py |
 | POST `/webapp/events/types` | `services/tool-api/app/api/webapp_events.py:418` | calendar.write, Типы и цвета настраивает организатор. | сессия Mini App | server.py, test_miniapp_event_types.py |
-| POST `/webapp/feedback` | `services/tool-api/app/api/admin.py:881` | feedback.send | сессия Mini App | server.py, test_feedback.py, test_feedback_attachment.py (+3) |
+| POST `/webapp/feedback` | `services/tool-api/app/api/admin.py:882` | feedback.send | сессия Mini App | server.py, test_feedback.py, test_feedback_attachment.py (+3) |
 | POST `/webapp/feedback/presign` | `services/tool-api/app/api/feedback.py:89` | feedback.send | сессия Mini App | server.py, test_feedback_attachment.py |
-| POST `/webapp/files/commit` | `services/tool-api/app/api/files.py:393` | files.access | сессия Mini App | server.py, test_files_delete.py, test_webapp_files.py (+3) |
-| POST `/webapp/files/link` | `services/tool-api/app/api/files.py:443` | files.access | сессия Mini App | server.py, test_files_delete.py, test_webapp_files_link_api.py |
+| POST `/webapp/files/commit` | `services/tool-api/app/api/files.py:393` | files.access | сессия Mini App | server.py, test_files_delete.py, test_files_orphans_garage.py (+4) |
+| POST `/webapp/files/link` | `services/tool-api/app/api/files.py:448` | files.access | сессия Mini App | server.py, test_files_delete.py, test_webapp_files_link_api.py |
 | GET `/webapp/files/list` | `services/tool-api/app/api/files.py:340` | files.access | сессия Mini App | server.py, test_files_delete.py, test_files_studio_roles.py (+4) |
-| POST `/webapp/files/presign` | `services/tool-api/app/api/files.py:353` | files.access | сессия Mini App | server.py, test_files_delete.py, test_webapp_files.py (+4) |
-| GET `/webapp/files/search` | `services/tool-api/app/api/files.py:498` | files.access | сессия Mini App | server.py, test_files_delete.py, test_miniapp_files_search.py (+3) |
-| DELETE `/webapp/files/{file_id}` | `services/tool-api/app/api/files.py:529` | files.access | сессия Mini App | server.py, test_files_delete.py, test_files_studio_roles.py (+9) |
-| GET `/webapp/files/{file_id}/access` | `services/tool-api/app/api/files.py:975` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_files_studio_roles.py |
-| POST `/webapp/files/{file_id}/access` | `services/tool-api/app/api/files.py:950` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_files_studio_roles.py |
-| POST `/webapp/files/{file_id}/access/revoke` | `services/tool-api/app/api/files.py:964` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
-| GET `/webapp/files/{file_id}/link` | `services/tool-api/app/api/files.py:863` | files.access | сессия Mini App | server.py, test_miniapp_shell_contract.py, test_webapp_files_link.py (+1) |
-| POST `/webapp/files/{file_id}/meta` | `services/tool-api/app/api/files.py:469` | files.access | сессия Mini App | server.py, test_miniapp_files_drive_card.py, test_webapp_files_meta.py |
-| GET `/webapp/files/{file_id}/view` | `services/tool-api/app/api/files.py:797` | files.access | сессия Mini App | server.py, test_feedback_attachment.py, test_files_studio_roles.py (+2) |
-| GET `/webapp/folder/{folder_id}/files` | `services/tool-api/app/api/files.py:661` | files.access | сессия Mini App | server.py, test_folder_order.py |
-| POST `/webapp/folder/{folder_id}/order` | `services/tool-api/app/api/files.py:683` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_folder_order.py |
-| GET `/webapp/folders` | `services/tool-api/app/api/files.py:787` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_webapp_files_tree.py |
-| POST `/webapp/folders` | `services/tool-api/app/api/files.py:915` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_webapp_files_tree.py |
-| POST `/webapp/folders/{folder_id}/delete` | `services/tool-api/app/api/files.py:939` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
-| POST `/webapp/folders/{folder_id}/rename` | `services/tool-api/app/api/files.py:927` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
+| POST `/webapp/files/presign` | `services/tool-api/app/api/files.py:353` | files.access | сессия Mini App | server.py, test_files_delete.py, test_files_orphans_garage.py (+5) |
+| GET `/webapp/files/search` | `services/tool-api/app/api/files.py:503` | files.access | сессия Mini App | server.py, test_files_delete.py, test_miniapp_files_search.py (+3) |
+| DELETE `/webapp/files/{file_id}` | `services/tool-api/app/api/files.py:534` | files.access | сессия Mini App | server.py, test_files_delete.py, test_files_orphans_garage.py (+10) |
+| GET `/webapp/files/{file_id}/access` | `services/tool-api/app/api/files.py:980` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_files_studio_roles.py |
+| POST `/webapp/files/{file_id}/access` | `services/tool-api/app/api/files.py:955` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_files_studio_roles.py |
+| POST `/webapp/files/{file_id}/access/revoke` | `services/tool-api/app/api/files.py:969` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
+| GET `/webapp/files/{file_id}/link` | `services/tool-api/app/api/files.py:868` | files.access | сессия Mini App | server.py, test_miniapp_shell_contract.py, test_webapp_files_link.py (+1) |
+| POST `/webapp/files/{file_id}/meta` | `services/tool-api/app/api/files.py:474` | files.access | сессия Mini App | server.py, test_miniapp_files_drive_card.py, test_webapp_files_meta.py |
+| GET `/webapp/files/{file_id}/view` | `services/tool-api/app/api/files.py:802` | files.access | сессия Mini App | server.py, test_feedback_attachment.py, test_files_studio_roles.py (+2) |
+| GET `/webapp/folder/{folder_id}/files` | `services/tool-api/app/api/files.py:666` | files.access | сессия Mini App | server.py, test_folder_order.py |
+| POST `/webapp/folder/{folder_id}/order` | `services/tool-api/app/api/files.py:688` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_folder_order.py |
+| GET `/webapp/folders` | `services/tool-api/app/api/files.py:792` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_webapp_files_tree.py |
+| POST `/webapp/folders` | `services/tool-api/app/api/files.py:920` | files.access | сессия Mini App | server.py, test_files_actions_screen.py, test_webapp_files_tree.py |
+| POST `/webapp/folders/{folder_id}/delete` | `services/tool-api/app/api/files.py:944` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
+| POST `/webapp/folders/{folder_id}/rename` | `services/tool-api/app/api/files.py:932` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
 | GET `/webapp/grid` | `services/tool-api/app/api/schedule.py:61` | schedule.read.all | сессия Mini App | server.py, test_cm10_reports.py, test_miniapp_system.py (+3) |
 | GET `/webapp/month-grid` | `services/tool-api/app/api/schedule.py:123` | schedule.read.all | сессия Mini App | server.py, test_webapp_month_grid.py, test_webapp_week_page.py |
 | GET `/webapp/notes/list` | `services/tool-api/app/api/notes.py:296` | notes.write | сессия Mini App | server.py, test_notes_api.py |
@@ -686,8 +686,8 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/webapp/project/event/amount` | `services/tool-api/app/api/projects.py:397` | no_access, schedule.write | сессия Mini App | нет |
 | POST `/webapp/slots/find` | `services/tool-api/app/api/schedule.py:1189` | schedule.slots | сессия Mini App | server.py, test_miniapp_slots.py, test_org_miniapp_screens.py |
 | GET `/webapp/slots/people` | `services/tool-api/app/api/schedule.py:1152` | schedule.slots | сессия Mini App | server.py, test_master_role.py, test_miniapp_master_slots.py (+1) |
-| GET `/webapp/tags/pending` | `services/tool-api/app/api/files.py:991` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
-| POST `/webapp/tags/{tag_id}/approve` | `services/tool-api/app/api/files.py:1000` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
+| GET `/webapp/tags/pending` | `services/tool-api/app/api/files.py:996` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
+| POST `/webapp/tags/{tag_id}/approve` | `services/tool-api/app/api/files.py:1005` | files.access | сессия Mini App | server.py, test_files_actions_screen.py |
 | POST `/webapp/tx/save` | `services/tool-api/app/api/budget.py:518` | budget.write | сессия Mini App | server.py, test_cm08_miniapp.py, test_org_miniapp_screens.py (+1) |
 
 ### 7b. Служебный Bearer-токен
@@ -697,8 +697,8 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | Действие | Точка входа | Тест |
 |---|---|---|
 | POST `/admin/bootstrap` | `services/tool-api/app/api/admin.py:105` | нет |
-| POST `/admin/files/cold-rotate` | `services/tool-api/app/api/admin.py:1695` | test_cold.py, test_service_routes_auth.py |
-| GET `/admin/files/storage` | `services/tool-api/app/api/admin.py:1669` | test_cold.py, test_service_routes_auth.py |
+| POST `/admin/files/cold-rotate` | `services/tool-api/app/api/admin.py:1696` | test_cold.py, test_service_routes_auth.py |
+| GET `/admin/files/storage` | `services/tool-api/app/api/admin.py:1670` | test_cold.py, test_service_routes_auth.py |
 
 ### 7c. Ручная проверка `"*" in caps`
 
@@ -718,19 +718,19 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 
 | Действие | Точка входа | Право | Тест |
 |---|---|---|---|
-| POST `/admin/files/cold-rotate` | `services/tool-api/app/api/admin.py:1695` | сервисный токен | test_cold.py, test_service_routes_auth.py |
-| GET `/admin/files/storage` | `services/tool-api/app/api/admin.py:1669` | сервисный токен | test_cold.py, test_service_routes_auth.py |
+| POST `/admin/files/cold-rotate` | `services/tool-api/app/api/admin.py:1696` | сервисный токен | test_cold.py, test_service_routes_auth.py |
+| GET `/admin/files/storage` | `services/tool-api/app/api/admin.py:1670` | сервисный токен | test_cold.py, test_service_routes_auth.py |
 | GET `/files/{file_id}/access` | `services/tool-api/app/api/files.py:291` | любой активный | test_file_access.py, test_files_studio_roles.py |
-| POST `/files/{file_id}/folder` | `services/tool-api/app/api/files.py:600` | любой активный | test_files_actions_screen.py, test_folder_order.py, test_webapp_files_link.py (+1) |
-| GET `/folders/{folder_id}/files` | `services/tool-api/app/api/files.py:572` | любой активный | test_files_actions_screen.py, test_files_delete.py, test_folder_order.py |
-| POST `/tools/agent/files` | `services/tool-api/app/api/admin.py:1727` | любой активный | нет |
+| POST `/files/{file_id}/folder` | `services/tool-api/app/api/files.py:605` | любой активный | test_files_actions_screen.py, test_folder_order.py, test_webapp_files_link.py (+1) |
+| GET `/folders/{folder_id}/files` | `services/tool-api/app/api/files.py:577` | любой активный | test_files_actions_screen.py, test_files_delete.py, test_folder_order.py |
+| POST `/tools/agent/files` | `services/tool-api/app/api/admin.py:1728` | любой активный | нет |
 | POST `/tools/availability/reconcile` | `services/tool-api/app/api/schedule.py:1652` | schedule.availability.self | test_availability_sheet.py |
 | POST `/tools/availability/sheet` | `services/tool-api/app/api/schedule.py:1398` | schedule.availability.self | test_availability_sheet.py |
 | GET `/tools/availability/sheet/mismatches` | `services/tool-api/app/api/schedule.py:1609` | schedule.availability.self | test_availability_sheet.py |
 | POST `/tools/availability/test-sheet` | `services/tool-api/app/api/schedule.py:1425` | admin.panel | test_google_test_sheet_api.py |
 | GET `/tools/calendar/health` | `services/tool-api/app/api/events.py:1309` | любой активный | test_calendar_api.py |
 | POST `/tools/dues/accrue` | `services/tool-api/app/api/finance.py:65` | budget.write | test_cm04_money.py, test_dues_accrue.py |
-| GET `/tools/feedback/mine` | `services/tool-api/app/api/admin.py:290` | любой активный | test_cm06_feedback.py |
+| GET `/tools/feedback/mine` | `services/tool-api/app/api/admin.py:291` | любой активный | test_cm06_feedback.py |
 | GET `/tools/feedback/open` | `services/tool-api/app/api/feedback.py:72` | feedback.triage | test_feedback_triage.py |
 | GET `/tools/finance/granularity` | `services/tool-api/app/api/finance.py:190` | budget.read | нет |
 | POST `/tools/finance/granularity` | `services/tool-api/app/api/finance.py:200` | budget.import | нет |
@@ -738,14 +738,14 @@ env -u PYTHONPATH .venv/bin/python scripts/audit_actions.py --write  # пере�
 | POST `/tools/finance/sources` | `services/tool-api/app/api/finance.py:241` | budget.import | нет |
 | DELETE `/tools/finance/sources/{source_id}` | `services/tool-api/app/api/finance.py:260` | budget.import | нет |
 | POST `/tools/google/mode` | `services/tool-api/app/api/google.py:65` | admin.panel | test_google_mode_api.py |
-| GET `/tools/intent/categories` | `services/tool-api/app/api/admin.py:718` | любой активный | test_intent_log.py |
-| GET `/tools/intent/report` | `services/tool-api/app/api/admin.py:766` | audit.view | test_intent_log.py, test_smoke_api_fixes.py |
-| POST `/tools/intent/resolve` | `services/tool-api/app/api/admin.py:728` | любой активный | test_intent_log.py |
+| GET `/tools/intent/categories` | `services/tool-api/app/api/admin.py:719` | любой активный | test_intent_log.py |
+| GET `/tools/intent/report` | `services/tool-api/app/api/admin.py:767` | audit.view | test_intent_log.py, test_smoke_api_fixes.py |
+| POST `/tools/intent/resolve` | `services/tool-api/app/api/admin.py:729` | любой активный | test_intent_log.py |
 | DELETE `/tools/notes/{note_id}` | `services/tool-api/app/api/notes.py:288` | notes.write | test_notes_api.py |
 | POST `/tools/notes/{note_id}` | `services/tool-api/app/api/notes.py:278` | notes.write | test_notes_api.py |
 | GET `/tools/participants/find` | `services/tool-api/app/api/people.py:574` | participants.view | test_find_person.py, test_registration.py |
 | GET `/tools/venues` | `services/tool-api/app/api/events.py:1302` | любой активный | test_venues_api.py |
-| POST `/webapp/admin/sheet-retry` | `services/tool-api/app/api/admin.py:1024` | сессия Mini App + budget.write | test_webapp_sheet_retry.py |
+| POST `/webapp/admin/sheet-retry` | `services/tool-api/app/api/admin.py:1025` | сессия Mini App + budget.write | test_webapp_sheet_retry.py |
 | POST `/webapp/availability/sheet` | `services/tool-api/app/api/schedule.py:1406` | сессия Mini App | нет |
 | GET `/webapp/availability/template` | `services/tool-api/app/api/schedule.py:1229` | сессия Mini App | test_gateway_quiet_parity.py |
 | GET `/webapp/my` | `services/tool-api/app/api/people.py:318` | сессия Mini App | server.py, test_admin_people_actions.py, test_smoke_api_fixes.py (+1) |
