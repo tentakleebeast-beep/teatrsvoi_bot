@@ -23,6 +23,12 @@ CHANGELOG="CHANGELOG.md"
 # дошёл до конца, /api/health — что в памяти именно этот коммит.
 PROD_HEALTH_URL="${PROD_HEALTH_URL:-https://svoi-theater-samara.online/api/health}"
 
+# Готовность прода приходит не сразу: `systemctl restart` поднимает сервис за 20–40 с,
+# и первый ответ health — ещё старый коммит. Один запрос сразу после run объявлял провал
+# там, где выкат прошёл (v0.14.1, 20.12.2026, run 50670105670). Ждём до 90 с шагом 5 с.
+HEALTH_POLL_ATTEMPTS="${RELEASE_HEALTH_POLL_ATTEMPTS:-18}"
+HEALTH_POLL_SECONDS="${RELEASE_HEALTH_POLL_SECONDS:-5}"
+
 # GitHub регистрирует новый run не мгновенно, и `gh run list --limit 1` в эти секунды
 # отдаёт предыдущий, уже успешный прогон — так v0.13.2 и v0.13.4 «подтвердились» без
 # выката (docs/reports/78). Поэтому ждём run со своим headSha, созданный не раньше запуска.
@@ -104,6 +110,26 @@ health_sha() {
         | sed -nE 's/.*"git_sha"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p')"
     [ -n "$sha" ] || return 1
     printf '%s' "$sha"
+}
+
+# Ждём, пока прод перезапустится и начнёт отвечать коммитом тега. Печатает sha, если
+# дождались (код 0), иначе печатает последний ответ прода и возвращает 1 — чтобы в
+# ошибке были числа, а не «не подтвердил».
+wait_health_sha() {
+    local expected="$1" attempt sha last=""
+    for ((attempt = 1; attempt <= HEALTH_POLL_ATTEMPTS; attempt++)); do
+        if [ "$attempt" -gt 1 ]; then
+            sleep "$HEALTH_POLL_SECONDS"
+        fi
+        sha="$(health_sha || true)"
+        [ -n "$sha" ] || continue
+        case "$expected" in
+            "$sha"*) printf '%s' "$sha"; return 0 ;;
+        esac
+        last="$sha"
+    done
+    printf '%s' "$last"
+    return 1
 }
 
 normalize_version() {
@@ -282,15 +308,15 @@ apply() {
         exit 1
     fi
 
-    health="$(health_sha || true)"
-    [ -n "$health" ] \
-        || die "прод не подтвердил себя: $PROD_HEALTH_URL не вернул ok:true с git_sha (run $run_id успешен) — в $REPORT ничего не записано"
-    case "$tag_sha" in
-        "$health"*) ;;
-        *) die "прод работает на $health, тег $TAG указывает на $tag_sha — состояние в $REPORT не записано" ;;
-    esac
+    say "  3/3 ожидание готовности прода: /api/health до $((HEALTH_POLL_ATTEMPTS * HEALTH_POLL_SECONDS)) с, шаг ${HEALTH_POLL_SECONDS} с"
+    if health="$(wait_health_sha "$tag_sha")"; then
+        say "Run $run_id успешен: /api/health подтвердил $TAG (git_sha $health)"
+    elif [ -n "$health" ]; then
+        die "прод работает на $health, тег $TAG указывает на $tag_sha: за $((HEALTH_POLL_ATTEMPTS * HEALTH_POLL_SECONDS)) с совпадения не было (run $run_id успешен) — состояние в $REPORT не записано"
+    else
+        die "прод не подтвердил себя: $PROD_HEALTH_URL не вернул ok:true с git_sha за $((HEALTH_POLL_ATTEMPTS * HEALTH_POLL_SECONDS)) с (run $run_id успешен) — в $REPORT ничего не записано"
+    fi
 
-    say "Run $run_id успешен: /api/health подтвердил $TAG (git_sha $health)"
     record_state "$TAG" "$tag_sha" "$health" "$run_id"
 }
 
