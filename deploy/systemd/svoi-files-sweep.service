@@ -1,0 +1,15 @@
+[Unit]
+Description=SVOI files: убрать брошенные загрузки старше суток (FR-K4, docs/development/195)
+Documentation=file:///opt/svoi/docs/development/195-fr-k4-orphan-uploads.md
+After=network.target
+
+[Service]
+Type=oneshot
+User=svoi
+Group=svoi
+WorkingDirectory=/opt/svoi
+EnvironmentFile=/opt/svoi/.env
+ExecStart=/opt/svoi/.venv/bin/python scripts/files_orphans.py
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true

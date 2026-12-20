@@ -1,0 +1,10 @@
+[Unit]
+Description=SVOI files: уборка брошенных загрузок, каждый час
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

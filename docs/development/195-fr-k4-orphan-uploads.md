@@ -316,9 +316,9 @@ select pg_try_advisory_xact_lock(7312, hashtext(%s));
 | `services/tool-api/app/api/admin.py` | `_feedback_with_attachments`: замок на каждый ключ до `head_of` (236) — внутри уже открытой транзакции | +2 |
 | `services/tool-api/app/pages/admin_core.py` | `ERRORS["file_not_uploaded"]` — слова человека (§5) | +1 |
 | `scripts/files_orphans.py` | **новый** CLI по образцу `scripts/cold_rotate.py`: `--status`, `--dry-run`, `--hours`, `--limit`, `--force`; `from _cli import apply_env, add_tool_api_path, dsn` | ~80 строк |
-| `deploy/systemd/svoi-files-sweep.service`, `.timer` | oneshot от `svoi`, `EnvironmentFile=/opt/svoi/.env`, `ExecStart=…/python scripts/files_orphans.py`; таймер — `OnCalendar=hourly`. **Отложено картой `t_e94c181a`:** расписание — отдельная карта, при вливании в `main` юниты не ставятся | 2 файла |
-| `deploy/server-deploy.sh` | добавить `svoi-files-sweep.timer` в список `enable` (418–429). **Отложено** вместе с юнитами: деплой-скрипт в карте вливания не меняется | +1 строка |
-| `docs/infrastructure/35-deploy-runbook.md` | строка таймера в таблице + `systemctl link/enable` (этого требуют `tests/unit/test_deploy_scripts.py:372,381`). **Отложено** вместе с юнитами | +3 |
+| `deploy/systemd/svoi-files-sweep.service`, `.timer` | oneshot от `svoi`, `EnvironmentFile=/opt/svoi/.env`, `ExecStart=…/python scripts/files_orphans.py`; таймер — `OnCalendar=hourly`. **Сделано картой `t_d6df7568`:** юниты в дереве, таймер ставится деплоем (в карте вливания `t_e94c181a` были отложены) | 2 файла |
+| `deploy/server-deploy.sh` | добавить `svoi-files-sweep.timer` в список `enable` внутри `units --with-timers` (418–429). **Сделано картой `t_d6df7568`** | +1 строка |
+| `docs/infrastructure/35-deploy-runbook.md` | строка таймера в таблице + `systemctl link/enable` (этого требуют `tests/unit/test_deploy_scripts.py:372,381`). **Сделано картой `t_d6df7568`** | +3 |
 | `docs/development/86` | FR-K4: пометка «механизм — `195`, в коде нет — карта …»; строка в §7 про вернувшегося через два дня | +2 |
 | `docs/architecture/85` | строка `file_not_uploaded`: смысл «не долетел **или убран после суток**» | 1 строка |
 

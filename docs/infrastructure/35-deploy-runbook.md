@@ -343,6 +343,7 @@ sudo systemctl status svoi-tool-api svoi-gateway --no-pager
 | `svoi-backup.service`/`.timer` | `scripts/backup.sh` — дамп базы и ротация 7 последних (docs/infrastructure/110) | каждый день в 03:30 |
 | `svoi-conflicts.service`/`.timer` | `scripts/conflict_watch.py --source journal --apply` — ловит `TelegramConflictError`/`409 Conflict` в журнале гейтвея и шлёт админу один алерт на эпизод (карта t_4aa28fe9) | каждые 5 минут |
 | `svoi-cold-rotate.service`/`.timer` | `scripts/cold_rotate.py` — переносит файлы, которые не открывали 180 дней, на холодный том (Ш-11, docs/development/86) | каждый день в 05:10 |
+| `svoi-files-sweep.service`/`.timer` | `scripts/files_orphans.py` — убирает объекты, загруженные по presigned-ссылке и не подтверждённые за 24 ч (FR-K4, docs/development/195); стоп-кран 50 объектов или 10 % бакета | каждый час |
 
 Почему таймеры, а не cron:
 
@@ -399,14 +400,17 @@ sudo systemctl link /opt/svoi/deploy/systemd/svoi-tool-api.service \
   /opt/svoi/deploy/systemd/svoi-conflicts.service \
   /opt/svoi/deploy/systemd/svoi-conflicts.timer \
   /opt/svoi/deploy/systemd/svoi-cold-rotate.service \
-  /opt/svoi/deploy/systemd/svoi-cold-rotate.timer
+  /opt/svoi/deploy/systemd/svoi-cold-rotate.timer \
+  /opt/svoi/deploy/systemd/svoi-files-sweep.service \
+  /opt/svoi/deploy/systemd/svoi-files-sweep.timer
 sudo systemctl daemon-reload
 sudo systemctl enable --now svoi-notify-plan.timer svoi-notify-send.timer \
                             svoi-feedback-digest.timer svoi-feedback-triage.timer \
                             svoi-invariants.timer svoi-watchdog.timer \
                             svoi-health.timer svoi-conflicts.timer \
                             svoi-geo-check.timer \
-                            svoi-backup.timer svoi-cold-rotate.timer
+                            svoi-backup.timer svoi-cold-rotate.timer \
+                            svoi-files-sweep.timer
 systemctl list-timers 'svoi-*' --no-pager
 ```
 
