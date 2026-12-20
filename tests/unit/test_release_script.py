@@ -109,7 +109,9 @@ def _report(repo: pathlib.Path) -> pathlib.Path:
 
 def _fake_bin(tmp_path: pathlib.Path, *, watch_rc: int = 0, run_id: str = "5001",
               ready_after: int = 1, stale_id: str = "4242",
-              health: str | None = None) -> tuple[pathlib.Path, pathlib.Path, pathlib.Path]:
+              health: str | None = None,
+              health_seq: list[str] | None = None,
+              ) -> tuple[pathlib.Path, pathlib.Path, pathlib.Path]:
     """Заглушки gh и curl в PATH.
 
     gh отдаёт то, что у него спросили: если в вызове нет отбора по `headSha`
@@ -150,6 +152,20 @@ def _fake_bin(tmp_path: pathlib.Path, *, watch_rc: int = 0, run_id: str = "5001"
             encoding="utf-8",
         )
         curl.chmod(0o755)
+    if health_seq:
+        # Подменённый /api/health: отвечает по очереди, последний ответ повторяется.
+        # Так проверяется ожидание готовности после рестарта (старый sha → новый).
+        counter = tmp_path / "health_calls"
+        lines = ["#!/usr/bin/env bash",
+                 f'f="{counter}"',
+                 'n=0; [ -f "$f" ] && n="$(cat "$f")"',
+                 'n=$((n + 1)); printf "%s" "$n" > "$f"',
+                 'case "$n" in']
+        lines += [f"  {i}) printf '%s\\n' '{body}' ;;" for i, body in enumerate(health_seq, 1)]
+        lines += [f"  *) printf '%s\\n' '{health_seq[-1]}' ;;", "esac", "exit 0"]
+        curl = bin_dir / "curl"
+        curl.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        curl.chmod(0o755)
     return bin_dir, log, repo_log
 
 
@@ -159,6 +175,9 @@ def _apply_env(bin_dir: pathlib.Path, attempts: int = 3) -> dict[str, str]:
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "RELEASE_RUN_POLL_ATTEMPTS": str(attempts),
         "RELEASE_RUN_POLL_SECONDS": "0",
+        # ожидание готовности прода тоже не должно растягивать тест
+        "RELEASE_HEALTH_POLL_ATTEMPTS": "4",
+        "RELEASE_HEALTH_POLL_SECONDS": "0",
     }
 
 
@@ -342,4 +361,52 @@ def test_apply_не_пишет_отчёт_если_прод_на_другом_к
     assert result.returncode == 1, result.stdout + result.stderr
     text = result.stdout + result.stderr
     assert "deadbeef1234" in text and "v0.4.0" in text
+    assert report.read_text(encoding="utf-8") == before
+
+
+def test_apply_дожидается_health_после_рестарта(tmp_path):
+    """Сервис перезапускается: первые ответы health — старый коммит, потом новый.
+
+    Дефект v0.14.1: один запрос сразу после run видел старый git_sha и объявлял провал
+    там, где выкат прошёл. Ожидание готовности обязано дойти до совпадения и записать отчёт.
+    """
+    repo = _repo(tmp_path)
+    report = _report(repo)
+    sha = _head(repo)
+    stale = '{"ok":true,"env":"prod","git_sha":"1111111111aa"}'
+    good = f'{{"ok":true,"env":"prod","git_sha":"{sha[:12]}"}}'
+    bin_dir, _, _ = _fake_bin(tmp_path, run_id="6060",
+                              health_seq=[stale, stale, good])
+
+    prepared = _run(repo, "v0.4.0", "--skip-tests")
+    assert prepared.returncode == 0, prepared.stdout + prepared.stderr
+
+    result = _run(repo, "v0.4.0", "--apply", "--skip-tests", **_apply_env(bin_dir))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Run 6060 успешен" in result.stdout
+    assert (tmp_path / "health_calls").read_text(encoding="utf-8").strip() == "3"
+    text = report.read_text(encoding="utf-8")
+    assert f"git_sha: `{sha[:12]}`" in text
+    assert "после run 6060" in text
+
+
+def test_apply_не_дождался_health_и_называет_sha_прода(tmp_path):
+    """Совпадения нет за отведённое время → код 1, в ошибке видно, что отвечает прод."""
+    repo = _repo(tmp_path)
+    report = _report(repo)
+    before = report.read_text(encoding="utf-8")
+    stale = '{"ok":true,"env":"prod","git_sha":"1111111111aa"}'
+    bin_dir, _, _ = _fake_bin(tmp_path, run_id="7070", health_seq=[stale])
+
+    prepared = _run(repo, "v0.4.0", "--skip-tests")
+    assert prepared.returncode == 0, prepared.stdout + prepared.stderr
+
+    result = _run(repo, "v0.4.0", "--apply", "--skip-tests", **_apply_env(bin_dir))
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    text = result.stdout + result.stderr
+    assert "1111111111aa" in text and "v0.4.0" in text
+    assert "совпадения не было" in text
+    assert "не подтвердил себя" not in text  # sha прода есть — сообщение с числами
     assert report.read_text(encoding="utf-8") == before
