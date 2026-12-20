@@ -106,6 +106,14 @@ def test_неделя_на_границе_месяцев_даёт_две_стр�
     assert sheet_binding.month_pages(dt.date(2026, 11, 2)) == ["11.2026"]
 
 
+def test_явное_имя_страницы_читается_один_раз_за_вызов():
+    """Имя без `{month}` не раскрывается: цикл по месяцам недели прочитал бы ту же страницу дважды."""
+    first = dt.date(2026, 10, 26)
+    assert sheet_binding.page_months("Зан. {month}", first) == ["10.2026", "11.2026"]
+    assert sheet_binding.page_months("Зан. 10.2026", first) == ["10.2026"]
+    assert sheet_binding.page_months("Зан. 10.2026", dt.date(2026, 11, 2)) == ["11.2026"]
+
+
 def test_страница_месяца_находится_по_имени():
     props = [{"properties": {"sheetId": 1, "title": "Занятость"}},
              {"properties": {"sheetId": 2, "title": "Зан. 10.2026"}},

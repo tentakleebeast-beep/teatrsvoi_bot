@@ -1657,12 +1657,16 @@ def availability_sheet_mismatches(start: str | None = None,
     person_name, aliases = _sheet_load_person(who["id"])
     rows: list[dict] = []
     try:
-        # страница на каждый месяц: неделя на границе месяцев лежит в двух страницах
-        for month in sheet_binding.month_pages(first):
-            _, title = _schedule_sheet_meta(service, month)
+        with core.pool.connection() as conn:
+            binding = sheet_binding.load_binding(conn, "schedule.workload")
+        title = sheet_binding.resolve_title("schedule.workload", binding)
+        # страница на каждый месяц: неделя на границе месяцев лежит в двух страницах;
+        # явное имя без `{month}` читаем один раз (иначе строки дублируются)
+        for month in sheet_binding.page_months(title, first):
+            _, page_title = _schedule_sheet_meta(service, month)
             values = service.spreadsheets().values().get(
                 spreadsheetId=google_targets.resolve("schedule.workload"),
-                range=f"'{title}'!A1:AZ3000",
+                range=f"'{page_title}'!A1:AZ3000",
                 majorDimension="ROWS").execute().get("values", [])
             rows.extend(snapshot_mismatches(values, who["id"], person_name or "",
                                             aliases=aliases))
@@ -1720,7 +1724,9 @@ def availability_reconcile(body: AvailabilityReconcileIn,
     # страницах, и прочитать молча одну значило бы не посмотреть часть дней
     pages: list[dict] = []
     with core.pool.connection() as conn:
-        for month in sheet_binding.month_pages(first):
+        binding = sheet_binding.load_binding(conn, "schedule.workload")
+        title = sheet_binding.resolve_title("schedule.workload", binding)
+        for month in sheet_binding.page_months(title, first):
             session = sheet_binding.open_sheet("schedule.workload", conn=conn, month=month)
             try:
                 values = session.service.spreadsheets().values().get(

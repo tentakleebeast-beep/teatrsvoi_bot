@@ -346,3 +346,55 @@ def test_д4_явное_имя_листа_сильнее_шаблона(monkeypa
 
     assert preview["sheet"] == TITLE
     assert pages and pages[0] != preview["sheet"]
+
+
+def test_явное_имя_листа_на_границе_месяцев_не_читает_страницу_дважды(monkeypatch, client):
+    """FR-C9: явное имя без `{month}` + неделя на границе месяцев — один item, один аудит.
+
+    `pick_month_sheet` для имени без шаблона возвращает ту же страницу на любой месяц,
+    поэтому цикл по `month_pages` без дедупа читал её дважды: `items` и `mismatches`
+    дублировались, а `apply/accept` писал и аудитировал день по 4 раза.
+    """
+    from app import core
+
+    monday = dt.date(2026, 10, 26)                     # 26.10–01.11: граница месяцев
+    with psycopg.connect(_test_dsn()) as conn:
+        _person(conn, 793001, "Дарья Смирнова")
+        conn.execute("update sheet_binding set sheet_title = %s where key = 'schedule.workload'",
+                     ("Зан. {month}",))
+        conn.commit()
+    fake = FakeSheets(_grid(monday),
+                      titles=["Занятость", "Зан. 10.2026", "Зан. 11.2026"])
+    monkeypatch.setattr(core, "_sheets", lambda: fake)
+    monkeypatch.setattr(core, "_sheets_read", lambda: fake)
+    monkeypatch.setattr(core, "SCHEDULE_SPREADSHEET_ID", "fake")
+    monkeypatch.setattr(core, "SCHEDULE_SHEET_TITLE", "Зан. 10.2026")
+    headers = {**HEADERS, "X-Actor-Chat-Id": "793001"}
+    client.post("/tools/availability/week", headers=headers,
+                json={"start": monday.isoformat(),
+                      "days": [{"day": monday.isoformat(), "status": "busy",
+                                "to_time": "18:30"}]})
+    written = client.post("/tools/availability/sheet", headers=headers,
+                          json={"start": monday.isoformat(), "apply": True}).json()
+    assert written["applied"] is True, written
+    fake._set(cell_a1(3, 4), "свободна с 20:00")       # человек поправил день
+
+    preview = client.post("/tools/availability/reconcile", headers=headers,
+                          json={"start": monday.isoformat()}).json()
+    assert preview["ok"] is True
+    assert [item["day"] for item in preview["items"]] == [monday.isoformat()]
+    assert all(item["sheet"] == "Зан. 10.2026" for item in preview["items"])
+
+    mismatches = client.get("/tools/availability/sheet/mismatches", headers=headers,
+                            params={"start": monday.isoformat()}).json()
+    assert [row["day"] for row in mismatches["mismatches"]] == [monday.isoformat()]
+
+    done = client.post("/tools/availability/reconcile", headers=headers,
+                       json={"start": monday.isoformat(), "apply": True, "accept": True}).json()
+    assert done["applied"] is True and done["problems"] == []
+    assert len(done["accepted"]) == 1
+    with psycopg.connect(_test_dsn()) as conn:
+        audits = conn.execute(
+            "select count(*) from audit_event where action = 'availability.reconcile'"
+        ).fetchone()[0]
+    assert audits == 1

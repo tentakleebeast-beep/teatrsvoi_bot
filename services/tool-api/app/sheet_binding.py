@@ -250,6 +250,17 @@ def month_pages(first: date, days: int = 7) -> list[str]:
     return out
 
 
+def page_months(title: Any, first: date, days: int = 7) -> list[str]:
+    """Месяцы страниц, которые читаем за неделю: шаблон — все месяцы, явное имя — один раз.
+
+    У явного имени без `{month}` («пришпиленная» одна страница, 186 §4.3) месяц
+    страницу не меняет: цикл по месяцам недели открыл бы ту же страницу дважды и
+    дал бы дубли строк сверки и записи.
+    """
+    months = month_pages(first, days)
+    return months if is_month_template(title) else months[:1]
+
+
 def stale_reason(modified_time: datetime | None, last_edit_time: datetime | None) -> bool:
     """Файл новее последнего чтения? Тогда записывать нельзя до перечитывания.
 
