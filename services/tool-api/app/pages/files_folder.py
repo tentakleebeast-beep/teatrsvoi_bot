@@ -10,9 +10,13 @@
 * «Слушать всё» видна, только если в папке есть `audio`; `<audio controls>` создаётся
   при первом воспроизведении, а в статической разметке его нет;
 * нажатие на строку `audio` играет, на любую другую — открывает `/webapp/file?id=N`;
-  стрелки порядка остаются у всех строк (порядок — свойство папки, не вида);
+  стрелки порядка остаются у всех строк (порядок — свойство папки, не вида), но только
+  если сервер выдал `folder.can_write`;
 * «Скачать» в строке отдаёт один файл ссылкой на хранилище; архива в Mini App нет —
-  его забирают командой `/zip` в чате (V-052 а).
+  его забирают командой `/zip` в чате (V-052 а);
+* порядок треков — только при `folder.can_write`, а «Переименовать / Описание / Удалить»
+  в строке — по флагам `can_edit`/`can_delete` (docs/development/205 §4.3, §7.3). Сами
+  действия живут в `files_track_actions.py`; закрытая общая папка экран не рисует вовсе.
 
 Помощники (`$`, `el`, `api`, `problem`, `status`, `auth`) приходят из CORE и живут в
 общем замыкании страницы — скрипт просто подклеивается к `files.py`.
@@ -23,7 +27,7 @@ from __future__ import annotations
 import json
 
 from app.file_kind import CHIP_LABELS, KIND_WORDS
-from app.pages import files_actions, layout
+from app.pages import files_actions, files_grid, files_track_actions, layout
 from app.pages.admin_core import CORE
 
 _BODY_FOLDER = files_actions.EMPTY_FOLDER + """
@@ -47,6 +51,9 @@ _SCRIPT_FOLDER = r"""
   var folderId = Number(new URLSearchParams(location.search).get("id"));
   var tracks = [];
   var current = -1;
+  // Порядок и действия над содержимым решает сервер (`folder.can_write`, docs 205 §4.3):
+  // труппа в общих папках только читает, мастер пишет внутри папки спектакля и выше не лезет.
+  var folderCanWrite = false;
   // Поиск внутри папки идёт с `folder=<полный путь этой папки>`: это и есть ответ на
   // вопрос «что в папке Пурга», включая её подпапки (docs/development/192 §8.3).
   var folderPath = "";
@@ -95,6 +102,13 @@ _SCRIPT_FOLDER = r"""
     main.appendChild(el("span", "ui-row__meta", meta.filter(Boolean).join(" \u00b7 ")));
     node.appendChild(main);
 
+    // Действия над файлом — по флагам сервера (docs/development/205 §5.1, §7.3):
+    // `can_edit`/`can_delete` истинны у владельца и у организатора на чужом файле
+    // в активной общей папке. Недоступное действие на экране не показываем.
+    // Ставим до ветки ссылок: организатор правит и ссылку на Drive в общей папке.
+    var actions = trackActionsNode(track);
+    if (actions) node.appendChild(actions);
+
     if (isExternal(track)) {
       // Ссылка на Drive — ссылка, а не плеер: байтов у нас нет, `url` пуст,
       // скачивание ответило бы 409 (docs/development/192 §8.5).
@@ -127,20 +141,23 @@ _SCRIPT_FOLDER = r"""
     });
     node.appendChild(download);
 
-    var order = el("span", "ui-track__order");
-    var up = el("button", "ui-btn ui-btn--sm ui-btn--icon", "\u2191");
-    up.type = "button";
-    up.setAttribute("aria-label", "Выше");
-    up.disabled = index === 0;
-    up.addEventListener("click", function (event) { event.stopPropagation(); move(index, -1); });
-    var down = el("button", "ui-btn ui-btn--sm ui-btn--icon", "\u2193");
-    down.type = "button";
-    down.setAttribute("aria-label", "Ниже");
-    down.disabled = index === tracks.length - 1;
-    down.addEventListener("click", function (event) { event.stopPropagation(); move(index, 1); });
-    order.appendChild(up);
-    order.appendChild(down);
-    node.appendChild(order);
+    // Стрелки порядка — только при `can_write`: без права они обещают 403.
+    if (folderCanWrite) {
+      var order = el("span", "ui-track__order");
+      var up = el("button", "ui-btn ui-btn--sm ui-btn--icon", "\u2191");
+      up.type = "button";
+      up.setAttribute("aria-label", "Выше");
+      up.disabled = index === 0;
+      up.addEventListener("click", function (event) { event.stopPropagation(); move(index, -1); });
+      var down = el("button", "ui-btn ui-btn--sm ui-btn--icon", "\u2193");
+      down.type = "button";
+      down.setAttribute("aria-label", "Ниже");
+      down.disabled = index === tracks.length - 1;
+      down.addEventListener("click", function (event) { event.stopPropagation(); move(index, 1); });
+      order.appendChild(up);
+      order.appendChild(down);
+      node.appendChild(order);
+    }
 
     // Звук играет, всё остальное открывает свой экран (6.4). Стрелки порядка
     // гасят всплытие сами, поэтому нажатие на них сюда не доходит.
@@ -235,8 +252,9 @@ _SCRIPT_FOLDER = r"""
     if (code === "file_not_uploaded") return "Файл не долетел до хранилища — загрузите заново.";
     if (code === "file_cold_missing") return "Файл не найден ни в хранилище, ни в архиве.";
     if (code === "capability_required") {
-      return "Раздел доступен администратору, организатору и мастеру.";
+      return "Файлы студии открыты по праву «файлы» — его выдаёт администратор.";
     }
+    if (code === "file_forbidden") return "Этот файл закрыт: папка вам недоступна.";
     return problem(res);
   }
 
@@ -304,12 +322,27 @@ _SCRIPT_FOLDER = r"""
   function loadFolder() {
     api("/webapp/folder/" + folderId + "/files").then(function (res) {
       if (res.status === 403) {
-        $("subtitle").textContent = "Раздел доступен администратору, организатору и мастеру.";
+        // Закрытая общая папка (docs/development/205 §4.4): словом, а не общим «нет прав».
+        // Экран такую папку не рисует: ни поиска по ней, ни чипов, ни строк.
+        var code = (res.body && (res.body.code || res.body.error)) || "";
+        var closed = code === "folder_forbidden";
+        $("subtitle").textContent = closed ? "Эта папка закрыта." : downloadRefusal(res);
+        if (closed) {
+          $("q").closest(".ui-field").hidden = true;
+          $("chips").hidden = true;
+          clear($("tracks"));
+          $("tracks").appendChild(empty("Папка закрыта",
+            "Эта общая папка недоступна. Откройте «Файлы» и выберите другую."));
+          toggle($("play-all"), false);
+        }
         return;
       }
       if (res.status !== 200) { $("subtitle").textContent = problem(res); return; }
       var folder = res.body.folder || {};
       folderPath = folder.path || "";
+      // Порядок треков и прочие действия над содержимым — только при `can_write`
+      // (docs/development/205 §4.3, §7.3). Флаг серверный; нет флага — прежнее поведение.
+      folderCanWrite = folder.can_write !== false;
       tracks = res.body.data || [];
       // «Трек» про картинки и pdf врёт: в папке теперь лежит всё, что угодно (6.7).
       $("subtitle").textContent = (folder.path || "Папка") + " \u00b7 "
@@ -355,4 +388,6 @@ FOLDER_PAGE = layout.page("Папка", _BODY_FOLDER, back="/webapp/files", head
                           + "var fileKindWords = " + json.dumps(list(KIND_WORDS), ensure_ascii=False)
                           + ";\nvar fileChipLabels = "
                           + json.dumps(dict(CHIP_LABELS), ensure_ascii=False)
-                          + ";\n" + _SCRIPT_FOLDER + "\n})();\n</script>")
+                          + ";\n" + files_grid.ICON_FOR + files_grid.SCRIPT
+                          + files_track_actions.SCRIPT
+                          + _SCRIPT_FOLDER + "\n})();\n</script>")

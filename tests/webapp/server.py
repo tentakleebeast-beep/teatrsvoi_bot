@@ -159,10 +159,12 @@ def _is_participant(request: Request) -> bool:
     return (request.headers.get(ROLE_HEADER) or "").strip().lower() == "participant"
 
 
-# «Файлы студии» по решению V-039 (в) видят admin, org и master; у роли без права
-# (`troupe`, `participant`) стенд отвечает 403, как tool-api, — иначе экран в тесте
-# показывал бы список там, где на проде человек читает «раздел доступен…» (Б3).
-NO_FILES_ACCESS_ROLES = {"participant", "troupe"}
+# «Файлы студии» после V-152 есть у всех четырёх ролей: `files.access` выдан и труппе.
+# Роль без права осталась только через личное исключение (`participant_capability_override
+# allowed=false`), поэтому отказ стенд показывает отдельным заголовком
+# `X-SVOI-No-Files: 1` — иначе его нечем проверить (docs/development/205 §7 п. 5).
+NO_FILES_ACCESS_ROLES = {"participant"}
+NO_FILES_HEADER = "x-svoi-no-files"
 
 
 def _files_guard(request: Request):
@@ -170,9 +172,10 @@ def _files_guard(request: Request):
     denied = _guard(request)
     if denied is not None:
         return denied
-    role = (request.headers.get(ROLE_HEADER) or "").strip().lower()
-    if role in NO_FILES_ACCESS_ROLES:
-        return JSONResponse({"detail": "capability required: files.access"}, status_code=403)
+    no_right = request.headers.get(NO_FILES_HEADER, "").strip() == "1"
+    if no_right or _role_of(request) in NO_FILES_ACCESS_ROLES:
+        return JSONResponse({"ok": False, "code": "capability_required",
+                            "detail": "capability required: files.access"}, status_code=403)
     return None
 
 
@@ -1046,7 +1049,8 @@ ADMIN_OVERVIEW = {
             {"role": "admin", "caps": [
                 "admin.panel", "audit.view", "budget.approve", "budget.import",
                 "budget.read", "budget.read.self", "budget.write", "calendar.write",
-                "feedback.send", "feedback.triage", "files.access", "howto.read",
+                "feedback.send", "feedback.triage", "files.access", "files.write",
+                "howto.read",
                 "notes.write", "notify.send", "participants.contact",
                 "participants.manage", "participants.view", "poll.manage",
                 "registration.code.issue",
@@ -1055,11 +1059,12 @@ ADMIN_OVERVIEW = {
             {"role": "org", "caps": [
                 "budget.import", "budget.read", "budget.read.self",
                 "budget.write", "calendar.write", "feedback.send", "files.access",
+                "files.write",
                 "notes.write", "participants.contact", "participants.view", "poll.manage",
                 "schedule.availability.self",
                 "schedule.read.all", "schedule.slots", "schedule.write"]},
             {"role": "master", "caps": [
-                "files.access", "notes.write", "participants.view",
+                "files.access", "files.write", "notes.write", "participants.view",
                 "schedule.availability.self", "schedule.read.all", "schedule.slots",
                 "schedule.write"]},
             {"role": "troupe", "caps": [
@@ -1672,16 +1677,59 @@ FOLDER_FILES = {
 }
 
 
+#: Папки стенда, лежащие в поддереве спектакля, и папка вне спектаклей (V-152, §4.2).
+SHOW_CONTENT_FOLDER_IDS = {7, 9, 11, 12}
+SHOW_NODE_FOLDER_IDS = {10}          # сам узел «Спектакль/Пурга»: мастеру класть нельзя
+CLOSED_CONTENT_FOLDER_IDS = {8}      # «Документы/Ноты» — труппе не видна вовсе
+#: Файлы из закрытой для труппы папки: `/view` и `/link` отвечают им 403 `file_forbidden`.
+CLOSED_CONTENT_FILE_IDS = {41, 42}
+
+#: Файлы, у которых владелец — человек стенда: остальные строки папки считаются чужими.
+OWNED_FILES = {31: True, 41: True}
+
+
+def _content_flags(role: str, folder_id: int) -> dict:
+    """`can_write`/`can_manage` самой папки по роли (docs 205 §4.3, §5.1)."""
+    full = role in {"", "admin", "org"}
+    can_write = full
+    if role == "master":
+        can_write = (folder_id in SHOW_CONTENT_FOLDER_IDS
+                     and folder_id not in SHOW_NODE_FOLDER_IDS)
+    return {"can_write": can_write, "can_manage": full}
+
+
+def _file_flags(role: str, folder_id: int, file_id: int) -> dict:
+    """`owner`/`can_edit`/`can_delete` строки папки (docs 205 §4.5, §5.1).
+
+    Свой файл правит и удаляет владелец; чужой в активной общей папке — организатор
+    (V-154). Админ, педагог и труппа чужой файл не трогают: у них `false`.
+    """
+    owner = bool(OWNED_FILES.get(file_id))
+    foreign_ok = role == "org" and folder_id not in CLOSED_CONTENT_FOLDER_IDS
+    return {"owner": owner, "can_edit": owner or foreign_ok,
+            "can_delete": owner or foreign_ok}
+
+
 def _files_folder_files():
-    """Ответ стенда «файлы папки»: данные зависят от номера папки."""
+    """Ответ стенда «файлы папки»: данные зависят от номера папки и роли."""
 
     async def handler(request: Request, folder_id: int):
         denied = _files_guard(request)
         if denied is not None:
             return denied
-        payload = FOLDER_FILES.get(folder_id) or FOLDER_FILES[7]
+        role = _role_of(request)
+        if role in {"troupe", "participant"} and folder_id in CLOSED_CONTENT_FOLDER_IDS:
+            # Закрытая общая папка — 403 `folder_forbidden`, а не пустой список (§4.4).
+            return JSONResponse({"ok": False, "code": "folder_forbidden",
+                                 "detail": "Эта папка закрыта."}, status_code=403)
+        key = folder_id if folder_id in FOLDER_FILES else 7
+        payload = FOLDER_FILES[key]
         answer = dict(payload)
-        answer["data"] = [_stand_file_row(row) for row in payload["data"]]
+        folder = dict(payload.get("folder") or {})
+        folder.update(_content_flags(role, key))
+        answer["folder"] = folder
+        answer["data"] = [dict(_stand_file_row(row), **_file_flags(role, key, row["id"]))
+                          for row in payload["data"]]
         return JSONResponse(answer)
     return handler
 
@@ -1778,6 +1826,11 @@ def _webapp_file_view():
         denied = _files_guard(request)
         if denied is not None:
             return denied
+        if _role_of(request) in {"troupe", "participant"} and file_id in CLOSED_CONTENT_FILE_IDS:
+            # Файл в закрытой общей папке — 403 `file_forbidden`, а не 404 (§4.4):
+            # труппа о существовании файла не умалчивает, но и не получает его.
+            return JSONResponse({"ok": False, "code": "file_forbidden",
+                                 "detail": "Этот файл закрыт."}, status_code=403)
         VIEW_CALLS[file_id] = VIEW_CALLS.get(file_id, 0) + 1
         if file_id == 7:
             return JSONResponse({"ok": False, "error": "file_cold_missing",
@@ -1851,6 +1904,9 @@ def _webapp_file_link():
         denied = _files_guard(request)
         if denied is not None:
             return denied
+        if _role_of(request) in {"troupe", "participant"} and file_id in CLOSED_CONTENT_FILE_IDS:
+            return JSONResponse({"ok": False, "code": "file_forbidden",
+                                 "detail": "Этот файл закрыт."}, status_code=403)
         LINK_CALLS[file_id] = LINK_CALLS.get(file_id, 0) + 1
         if file_id == 6:
             return JSONResponse({"ok": False, "code": "storage_unavailable",
@@ -1960,6 +2016,12 @@ async def stand_files_link(request: Request):
                              "detail": "Это не ссылка Google Drive. Нужен адрес вида "
                                        "https://drive.google.com/…"},
                             status_code=400)
+    # Без папки ссылка не регистрируется (V-157, docs/development/205 §5.3): 400 после
+    # разбора адреса и до записи — строки `LINK_CREATED` не появляется.
+    if body.get("folder_id") is None:
+        return JSONResponse({"ok": False, "code": "folder_required",
+                             "detail": "Ссылка на Drive должна лежать в папке: выберите "
+                                       "личную или общую."}, status_code=400)
     is_folder = "/folders/" in url
     name = (body.get("name") or "").strip() or ("Папка в Drive" if is_folder else "Ссылка на Drive")
     row = {"id": 12 if is_folder else 11, "name": name,
@@ -1983,13 +2045,23 @@ def stand_link_created(reset: int = 0) -> dict:
 META_CALLS: list[dict] = []
 
 
+def _may_edit_file(role: str, file_id: int) -> bool:
+    """Правит ли роль файл: свой — владелец, чужой в общей папке — организатор (V-154).
+
+    Админ, педагог и труппа чужой файл не правят (docs/development/205 §4.5).
+    """
+    if bool(OWNED_FILES.get(file_id)) or bool(VIEW_FILES.get(file_id, {}).get("owner")):
+        return True
+    return role == "org"
+
+
 @app.post("/webapp/files/{file_id}/meta")
 async def stand_files_meta(file_id: int, request: Request):
     """Правка описания и имени на стенде: 404 на чужой файл, эхо в ответе."""
     denied = _files_guard(request)
     if denied is not None:
         return denied
-    if file_id not in VIEW_FILES:
+    if file_id not in VIEW_FILES or not _may_edit_file(_role_of(request), file_id):
         return JSONResponse({"ok": False, "error": "file_not_found",
                              "detail": "Файл не найден."}, status_code=404)
     body = await request.json()
@@ -2008,6 +2080,31 @@ def stand_meta_calls(reset: int = 0) -> dict:
     if reset:
         META_CALLS.clear()
     return {"count": len(rows), "last": rows[-1] if rows else None}
+
+
+#: Журнал удалений: по нему видно, что «Удалить» действительно позвало `DELETE`.
+DELETED_FILES: list[int] = []
+
+
+@app.delete("/webapp/files/{file_id}")
+async def stand_files_delete(file_id: int, request: Request):
+    """Удаление файла: свой — владелец, чужой в общей папке — организатор (V-154)."""
+    denied = _files_guard(request)
+    if denied is not None:
+        return denied
+    if file_id not in VIEW_FILES or not _may_edit_file(_role_of(request), file_id):
+        return JSONResponse({"ok": False, "error": "file_not_found",
+                             "detail": "Файл не найден."}, status_code=404)
+    DELETED_FILES.append(file_id)
+    return JSONResponse({"ok": True, "id": file_id, "deleted": 1})
+
+
+@app.get("/stand/deleted-files")
+def stand_deleted_files(reset: int = 0) -> dict:
+    rows = list(DELETED_FILES)
+    if reset:
+        DELETED_FILES.clear()
+    return {"count": len(rows), "ids": rows}
 
 
 @app.get("/stand/image.png")
@@ -2082,26 +2179,65 @@ def _data_tag(payload: dict):
 #: Экран спрашивает оба списка и складывает их в один выбор «Куда» (§8.1); стенд,
 #: отдающий один и тот же набор на оба запроса, не отличил бы общую папку от личной.
 SHARED_FOLDERS = [
-    {"id": 1, "parent_id": None, "name": "Спектакли", "path": "Спектакли", "depth": 1},
-    {"id": 2, "parent_id": 1, "name": "Бунин", "path": "Спектакли/Бунин", "depth": 2},
-    {"id": 3, "parent_id": 2, "name": "заметки", "path": "Спектакли/Бунин/заметки", "depth": 3},
-    {"id": 4, "parent_id": 2, "name": "музыка", "path": "Спектакли/Бунин/музыка", "depth": 3},
-    {"id": 5, "parent_id": None, "name": "Архив 2024", "path": "Архив 2024", "depth": 1},
-    {"id": 6, "parent_id": 999, "name": "старое", "path": "Архив 2024/старое", "depth": 2},
+    # `project_id` стоит только у узла спектакля (`db/init/054`): по нему экран и API
+    # отличают папку спектакля от контейнера «Спектакли» и от чужих корней.
+    {"id": 1, "parent_id": None, "name": "Спектакли", "path": "Спектакли", "depth": 1,
+     "project_id": None},
+    {"id": 2, "parent_id": 1, "name": "Бунин", "path": "Спектакли/Бунин", "depth": 2,
+     "project_id": 100},
+    {"id": 3, "parent_id": 2, "name": "заметки", "path": "Спектакли/Бунин/заметки", "depth": 3,
+     "project_id": None},
+    {"id": 4, "parent_id": 2, "name": "музыка", "path": "Спектакли/Бунин/музыка", "depth": 3,
+     "project_id": None},
+    {"id": 5, "parent_id": None, "name": "Архив 2024", "path": "Архив 2024", "depth": 1,
+     "project_id": None},
+    {"id": 6, "parent_id": 999, "name": "старое", "path": "Архив 2024/старое", "depth": 2,
+     "project_id": None},
 ]
 PERSONAL_FOLDERS = [
     {"id": 21, "parent_id": None, "name": "Мои заметки", "path": "Мои заметки", "depth": 1},
     {"id": 22, "parent_id": 21, "name": "Черновики", "path": "Мои заметки/Черновики", "depth": 2},
 ]
 
+#: Что видит труппа в общих папках (V-152, docs/development/205 §4.2): контейнер
+#: «Спектакли» и поддерево папки спектакля. «Архив 2024» и его сирота — не спектакли.
+TROUPE_VISIBLE_FOLDER_IDS = {1, 2, 3, 4}
+
+#: Куда мастеру можно класть (V-153, §4.3): только подпапки внутри папки спектакля.
+#: Сам узел спектакля и «Спектакли» — не место записи, это проверяет отдельный тест.
+SHOW_SUBFOLDER_IDS = {3, 4}
+
+
+def _folder_flags(role: str, folder: dict) -> dict:
+    """`can_write` и `can_manage` строки дерева — по роли стенда (docs 205 §4.3, §5.1).
+
+    Пустая роль — администратор по умолчанию (запросы стенда без заголовка). Полный
+    доступ у admin и org; мастер пишет только внутрь папки спектакля и структурой не
+    управляет; труппа не пишет в общие папки вовсе.
+    """
+    full = role in {"", "admin", "org"}
+    can_write = full
+    can_manage = full
+    if role == "master":
+        can_write = int(folder.get("id") or 0) in SHOW_SUBFOLDER_IDS
+    return {"can_write": can_write, "can_manage": can_manage}
+
 
 @app.get("/webapp/folders")
 def stand_folders(request: Request, scope: str = "shared"):
-    """Дерево папок стенда: тип выбирает набор, как `folders.tree` на сервере."""
+    """Дерево папок стенда: тип выбирает набор, роль — строки и флаги (docs 205 §7 п. 5)."""
     denied = _files_guard(request)
     if denied is not None:
         return denied
-    rows = PERSONAL_FOLDERS if scope == "personal" else SHARED_FOLDERS
+    role = _role_of(request)
+    if scope == "personal":
+        rows = [dict(row, can_write=True, can_manage=True) for row in PERSONAL_FOLDERS]
+    else:
+        rows = []
+        for row in SHARED_FOLDERS:
+            if role in {"troupe", "participant"} and int(row["id"]) not in TROUPE_VISIBLE_FOLDER_IDS:
+                continue
+            rows.append(dict(row, **_folder_flags(role, row)))
     return JSONResponse({"ok": True, "count": len(rows), "data": rows})
 
 
@@ -2119,9 +2255,8 @@ app.add_api_route("/webapp/folders/{folder_id}/delete", _data_folder({
     "ok": True, "id": 13, "folders_closed": 1, "files_detached": 0,
 }), methods=["POST"])
 
-app.add_api_route("/webapp/files/{file_id}", _data_file({
-    "ok": True, "id": 1, "deleted": 1,
-}), methods=["DELETE"])
+# `DELETE /webapp/files/{id}` объявлен выше своим обработчиком (`stand_files_delete`):
+# удаление зависит от роли — 404 на чужой файл, 200 на чужой для организатора (V-154).
 
 app.add_api_route("/webapp/files/{file_id}/access", _data_file({
     "ok": True, "grant_id": 1, "owner_id": 2, "ttl_hours": 24,

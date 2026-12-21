@@ -203,7 +203,11 @@ _SCRIPT_FILE = r"""
       return;
     }
     if (status === 403) {
-      showNote("Раздел доступен администратору, организатору и мастеру.");
+      // Закрытый общий файл и отсутствие права — разные вещи (docs/development/205 §4.4):
+      // существование файла в закрытой папке не скрываем, но и «не хватает прав» не врём.
+      showNote(code === "file_forbidden"
+        ? "Этот файл закрыт: он лежит в общей папке, которая вам недоступна."
+        : "Файлы студии открыты по праву «файлы» — его выдаёт администратор.");
       return;
     }
     if (status === 404) {
@@ -327,7 +331,7 @@ _SCRIPT_FILE = r"""
     waiting = true;
     api("/webapp/files/" + fileId + "/view").then(function (res) {
       waiting = false;
-      if (res.status !== 200) { refuse(res.status); return; }
+      if (res.status !== 200) { refuse(res.status, res.body && res.body.code); return; }
       show(res.body);
     });
   }

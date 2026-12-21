@@ -8,7 +8,10 @@
 * название по умолчанию — «Ссылка на Drive» / «Папка в Drive»: человеку нужна строка
   в списке, а не пустое место;
 * «Где это в Drive» — единственный источник `drive_path` (§2 п.3): при регистрации мы в
-  Drive не ходим, поэтому путь пишет человек, и без него фильтр по папке не сработает.
+  Drive не ходим, поэтому путь пишет человек, и без него фильтр по папке не сработает;
+* «Куда» — обязательный выбор (V-157, docs/development/205 §5.3): пункта «Без папки» нет,
+  в списке только папки с `can_write: true`, кнопка «Добавить ссылку» ждёт папку, а сервер
+  без `folder_id` отвечает 400 `folder_required`.
 
 Отказ по дублю показывается текстом сервера в форме, а не тостом, и поле не очищается:
 человеку нужно увидеть, какую именно ссылку он добавил второй раз.
@@ -34,7 +37,8 @@ BODY = """
   </div>
   <div class="ui-field">
     <label class="ui-field__label" for="link-folder">Куда</label>
-    <select class="ui-input" id="link-folder"><option value="">Без папки</option></select>
+    <select class="ui-input" id="link-folder"><option value="" disabled selected>Выберите папку</option></select>
+    <span class="ui-field__hint">Ссылка ляжет в выбранную папку — личную или общую.</span>
   </div>
   <div class="ui-field">
     <label class="ui-field__label" for="link-path">Где это в Drive</label>
@@ -67,9 +71,21 @@ SCRIPT = r"""
     return /^\d+$/.test(value) ? Number(value) : null;
   }
 
+  // Кнопка «Добавить ссылку» неактивна, пока папка не выбрана (V-157, docs 205 §7.2):
+  // без папки сервер ответит 400 `folder_required`, и обещать успех нельзя.
+  function syncLinkButton() {
+    var button = $("link-add");
+    if (!button) return;
+    button.disabled = !linkFolderId();
+  }
+
   function addLink() {
     var url = ($("link-url").value || "").trim();
     if (!url) { linkNote("Вставьте ссылку из Google Drive.", true); return; }
+    if (!linkFolderId()) {
+      linkNote("Выберите папку: ссылка должна лежать в папке — личной или общей.", true);
+      return;
+    }
     var payload = {
       url: url,
       name: ($("link-name").value || "").trim() || null,
@@ -80,7 +96,7 @@ SCRIPT = r"""
     var button = $("link-add");
     button.disabled = true;
     api("/webapp/files/link", payload).then(function (res) {
-      button.disabled = false;
+      syncLinkButton();
       if (res.status !== 200) {
         // Отказ по дублю — словами сервера в форме: поле не очищается, иначе человек
         // не поймёт, какую ссылку он добавил второй раз.
@@ -96,10 +112,12 @@ SCRIPT = r"""
       toast("Ссылка добавлена: «" + name + "».");
       refresh();
     }, function () {
-      button.disabled = false;
+      syncLinkButton();
       linkNote("Сервер не ответил. Повторите, когда появится связь.", true);
     });
   }
 
+  if ($("link-folder")) $("link-folder").addEventListener("change", syncLinkButton);
   if ($("link-add")) $("link-add").addEventListener("click", addLink);
+  syncLinkButton();
 """
