@@ -9,6 +9,10 @@
 * «Что это» — описание по желанию, одно на партию (V-124): текст уходит в каждый файл,
   потом правится у каждого отдельно.
 
+Список «Куда» — только папки с `can_write: true` (docs/development/205 §4.3, §7.2):
+мастеру класть можно строго внутрь папки спектакля, труппе — только в свою личную.
+Права в браузере не пересчитываются: флаг приходит в строке `/webapp/folders`.
+
 Вынесено из `files.py` отдельным модулем: порог `test_webapp_pages_split.py` — 400 строк
 на модуль страниц. Помощники (`$`, `el`, `api`, `problem`, `status`, `refresh`) приходят
 из общего замыкания страницы — скрипт просто подклеивается.
@@ -87,19 +91,39 @@ SCRIPT = r"""
     note.hidden = !(id && folderScopes[id] === "shared");
   }
 
-  function fillFolderSelect(select, emptyLabel) {
+  // Папки, куда можно класть: сервер отдаёт `can_write` в каждой строке (docs 205 §4.3).
+  // Строка без флага — старый ответ: её не прячем, права решает сервер, а не экран.
+  function writableFolders() {
+    return folderOptions.filter(function (folder) { return folder.can_write !== false; });
+  }
+
+  function fillFolderSelect(select, emptyLabel, rows, lockEmpty) {
     if (!select) return;
     var keep = select.value;
     clear(select);
     var none = el("option", null, emptyLabel);
     none.value = "";
+    // «Пусто» в форме ссылки — не выбор, а приглашение выбрать (V-157): пункт нельзя
+    // вернуть руками, иначе человек снова получит 400 `folder_required`.
+    if (lockEmpty) none.disabled = true;
     select.appendChild(none);
-    folderOptions.forEach(function (folder) {
+    rows.forEach(function (folder) {
       var option = el("option", null, folder.path);
       option.value = String(folder.id);
       select.appendChild(option);
     });
     select.value = keep;
+  }
+
+  // Выбор по умолчанию в форме ссылки — первая личная папка (§7.2): она есть у всех
+  // с `files.access`, и человеку не нужно искать её в списке.
+  function pickDefaultLinkFolder() {
+    var select = $("link-folder");
+    if (!select || (select.value || "").trim()) return;
+    var personal = writableFolders().filter(function (folder) {
+      return folderScopes[folder.id] === "personal";
+    });
+    if (personal.length) select.value = String(personal[0].id);
   }
 
   // Папки — двумя вызовами (`scope=shared`, `scope=personal`): дерево отдаёт оба списка,
@@ -118,9 +142,13 @@ SCRIPT = r"""
           folderScopes[folder.id] = index === 0 ? "shared" : "personal";
         });
       });
-      fillFolderSelect($("folder-pick"), "Личное — по виду файла");
-      fillFolderSelect($("link-folder"), "Без папки");
+      var writable = writableFolders();
+      fillFolderSelect($("folder-pick"), "Личное — по виду файла", writable, false);
+      fillFolderSelect($("link-folder"), "Выберите папку", writable, true);
+      pickDefaultLinkFolder();
       syncSharedNote();
+      // Форма ссылки живёт в `files_link.py`: кнопка «Добавить ссылку» ждёт папку.
+      if (typeof syncLinkButton === "function") syncLinkButton();
     });
   }
 

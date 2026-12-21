@@ -216,12 +216,16 @@ def test_нет_файла_и_нет_архива_говорят_словами(
 
 
 def test_роль_без_права_читает_отказ(app_page) -> None:
-    """§8.3: право отозвали — экран говорит словами, пустой сцены не остаётся."""
-    page = app_page("/webapp/file?id=3", headers={"X-SVOI-Role": "troupe"})
+    """§8.3: права нет — экран говорит словами, пустой сцены не остаётся.
+
+    После V-152 `files.access` есть и у труппы, поэтому «без права» стенд показывает
+    отдельным заголовком `X-SVOI-No-Files: 1` (docs/development/205 §7 п. 5).
+    """
+    page = app_page("/webapp/file?id=3", headers={"X-SVOI-No-Files": "1"})
     page.wait_for_function(
-        "() => document.body.innerText.indexOf('Раздел доступен администратору') >= 0",
+        "() => document.body.innerText.indexOf('Файлы студии открыты') >= 0",
         timeout=10_000)
-    assert "Раздел доступен администратору, организатору и мастеру." in page.inner_text("body")
+    assert "Файлы студии открыты по праву «файлы» — его выдаёт администратор." in page.inner_text("body")
     assert page.locator("#scene img").count() == 0
     assert page.locator("#file-actions button").count() == 0
 
@@ -239,7 +243,8 @@ def test_папка_из_документов_без_плеера(app_page) -> N
     assert "документ" in page.inner_text("#tracks")
 
     # Строка документа — не адрес, а открывшийся документ: карточка и кнопка.
-    page.locator("#tracks .ui-row").first.click()
+    # Нажимаем название: кнопки строки гасят всплытие и до перехода не доведут.
+    page.locator("#tracks .ui-row").first.locator(".ui-row__title").click()
     _opened_file(page, 41)
     page.wait_for_selector(".ui-file__card", timeout=10_000)
     card = page.inner_text(".ui-file__card")
@@ -254,7 +259,7 @@ def test_папка_с_картинками_не_играет_а_открыва�
     assert page.locator("#play-all").is_visible() is False
     assert page.locator("audio").count() == 0
 
-    page.locator("#tracks .ui-row").first.click()
+    page.locator("#tracks .ui-row").first.locator(".ui-row__title").click()
     _opened_file(page, 51)
     # На новом экране — сама картинка: `naturalWidth > 0` значит, что байты пришли.
     page.wait_for_function(
@@ -269,7 +274,7 @@ def test_смешанная_папка_играет_только_звук(app_pa
     _tracks(page, 4)
     assert page.locator("#play-all").is_visible() is True
 
-    page.locator("#tracks .ui-row").nth(1).click()
+    page.locator("#tracks .ui-row").nth(1).locator(".ui-row__title").click()
     _opened_file(page, 41)
     page.wait_for_selector(".ui-file__card", timeout=10_000)
     assert "документ" in page.inner_text(".ui-file__card"), page.inner_text("#scene")

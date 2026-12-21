@@ -47,7 +47,8 @@ TREE_BUILD = r"""
       // Строку без числового id отбрасываем: у неё нет адреса, вести её некуда.
       if (id === null || map.hasOwnProperty(id)) return;
       var node = { id: id, name: String(row.name || ""), path: String(row.path || ""),
-                   parentId: null, orphan: false, level: 1, children: [] };
+                   parentId: null, orphan: false, level: 1, children: [],
+                   canManage: row.can_manage === true };  // право на структуру — с сервера
       map[id] = node;
       flat.push(node);
       node.parentId = folderId(row.parent_id);
@@ -117,7 +118,8 @@ TREE_BUILD = r"""
 
     function plain(node) {
       return { id: node.id, name: node.name, path: node.path, level: node.level,
-               orphan: node.orphan, children: node.children.map(plain) };
+               orphan: node.orphan, canManage: node.canManage,
+               children: node.children.map(plain) };
     }
 
     return roots.map(plain);
@@ -192,15 +194,18 @@ SCRIPT = r"""
     body.appendChild(el("span", "ui-tree__name", node.name));
     if (node.orphan && node.path) body.appendChild(el("span", "ui-tree__meta", node.path));
 
-    var more = el("button", "ui-tree__more");
-    more.type = "button";
-    more.setAttribute("aria-label", "Действия с папкой " + node.name);
-    more.appendChild(iconSvg("ui-i-more"));
-    more.addEventListener("click", function () { folderMenu(node); });
+    // Действия над папкой — только при `can_manage`: у педагога и труппы их нет (§4.3).
+    if (node.canManage) {
+      var more = el("button", "ui-tree__more");
+      more.type = "button";
+      more.setAttribute("aria-label", "Действия с папкой " + node.name);
+      more.appendChild(iconSvg("ui-i-more"));
+      more.addEventListener("click", function () { folderMenu(node); });
+    }
 
     row.appendChild(toggle);
     row.appendChild(body);
-    row.appendChild(more);
+    if (node.canManage) row.appendChild(more);
     li.appendChild(row);
 
     var kids = null;
@@ -302,6 +307,13 @@ SCRIPT = r"""
     clear(list);
     var nodes = buildFolderTree(rows || []);
     var total = countNodes(nodes);
+    // Создание общей папки — структура: её держат admin и org (FR-K10, docs 205 §4.3).
+    // Показываем блок, только если хоть одна строка дерева пришла с `can_manage: true`.
+    var canManage = (rows || []).some(function (row) {
+      return !!row && row.can_manage === true;
+    });
+    var block = $("folder-new");
+    if (block) block.hidden = !canManage;
     $("folder-count").textContent = total
       ? total + " " + plural(total, "папка", "папки", "папок") : "";
     if (!nodes.length) {

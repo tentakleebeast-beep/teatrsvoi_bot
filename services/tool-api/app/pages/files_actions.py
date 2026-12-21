@@ -58,14 +58,16 @@ BODY = """
     <span class="ui-section__meta" id="folder-count"></span>
   </div>
   <ul class="ui-tree" id="folders"></ul>
-  <div class="ui-field">
-    <label class="ui-field__label" for="folder-name">Новая папка</label>
-    <input class="ui-input" id="folder-name" type="text" maxlength="100"
-           placeholder="Реквизит или Спектакли/Пурга/шумы">
-    <span class="ui-field__hint">Вложенную папку задайте путём через «/».</span>
-  </div>
-  <div class="ui-actions files-actions">
-    <button class="ui-btn ui-btn--block" type="button" id="folder-create">Создать папку</button>
+  <div id="folder-new" hidden>
+    <div class="ui-field">
+      <label class="ui-field__label" for="folder-name">Новая папка</label>
+      <input class="ui-input" id="folder-name" type="text" maxlength="100"
+             placeholder="Реквизит или Спектакли/Пурга/шумы">
+      <span class="ui-field__hint">Вложенную папку задайте путём через «/».</span>
+    </div>
+    <div class="ui-actions files-actions">
+      <button class="ui-btn ui-btn--block" type="button" id="folder-create">Создать папку</button>
+    </div>
   </div>
   <p class="ui-small ui-muted" id="folder-status"></p>
 </section>
@@ -283,6 +285,10 @@ SCRIPT = r"""
   }
 
   function deleteFileButton(file, holder) {
+    // Флаг `can_delete` приходит с сервера (docs/development/205 §5.1): чужой файл в
+    // общей папке удаляет организатор, остальным кнопка не нужна — вызов дал бы 404.
+    // Экран прав не пересчитывает: нет флага — старое поведение (кнопка есть).
+    if (file.can_delete === false) return;
     // Кнопка-иконка 44×44 в клетке плитки: подпись для скринридера несёт имя файла,
     // иначе в списке из двадцати кнопок «Удалить» не различить.
     var remove = el("button", "ui-grid__remove");
