@@ -162,10 +162,23 @@ def test_экран_удаляет_свой_файл_правом_files_access(c
 
 
 def test_роль_без_files_access_не_удаляет(client):
+    """Отказ 403 даёт только человек без `files.access` (точечная отмена override).
+
+    После V-152 право `files.access` есть и у роли `troupe`: студиец удаляет свой файл,
+    а отказ проверяется на человеке с `allowed=false` (docs/development/205 §9.2).
+    """
     _person(561007, "troupe")
     file_id = _file(561007)
-
     headers = _webapp_headers(client, 561007)
+    with psycopg.connect(_test_dsn()) as conn:
+        conn.execute(
+            "insert into participant_capability_override"
+            " (participant_id, capability, allowed, reason)"
+            " select id, 'files.access', false, 'тест: роль без права'"
+            "   from participant where tg_chat_id = %s"
+            " on conflict (participant_id, capability) do update set allowed = false",
+            (561007,))
+        conn.commit()
     denied = client.delete(f"/webapp/files/{file_id}", headers=headers)
     assert denied.status_code == 403, denied.text
     assert _alive(file_id)

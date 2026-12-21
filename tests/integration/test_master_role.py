@@ -6,7 +6,7 @@ SQL глазами: `on conflict`, CHECK и view ломаются молча, е
 Что здесь проверяется (критерии карты Э1):
   Г1 — CHECK роли допускает `master` и не допускает `student` в обеих таблицах;
   Г2 — `POST /admin/grant {role:"master", disciplines:[…]}` даёт роль, связь, флаг
-       `is_teacher`, семь возможностей и дисциплины в `/tools/participants/me`;
+       `is_teacher`, восемь возможностей и дисциплины в `/tools/participants/me`;
   Г3 — выдача без дисциплины проходит, ответ несёт предупреждение, ничего лишнего не пишется;
   Г4 — последнюю дисциплину у мастера снять можно, ответ несёт предупреждение;
   Г5 — у мастера нет ни одного денежного/административного права, деньги — 403;
@@ -38,9 +38,9 @@ from tests.conftest import TOKEN, _test_dsn
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Семь возможностей роли — ровно те, что вносит db/init/061 (140 §3). Список здесь
+# Восемь возможностей роли — те, что вносит db/init/061, плюс `files.write` из 078 (140 §3). Список здесь
 # повторён намеренно: тест должен падать, если миграцию «уточнят» молча.
-MASTER_CAPS = {"files.access", "notes.write", "participants.view",
+MASTER_CAPS = {"files.access", "files.write", "notes.write", "participants.view",
                "schedule.availability.self", "schedule.read.all", "schedule.slots",
                "schedule.write"}
 
@@ -82,7 +82,7 @@ def _person(conn, chat_id: int = MASTER_CHAT, name: str = "Педагог Тес
 
 
 def _master_only(conn, chat_id: int = MASTER_CHAT, name: str = "Педагог Теста") -> int:
-    """Человек только с ролью педагога — для проверки «ровно семь возможностей».
+    """Человек только с ролью педагога — для проверки «ровно восемь возможностей».
 
     Права в проекте складываются из всех ролей человека (`v_participant_capabilities`),
     поэтому набор роли проверяется на человеке без `troupe`: иначе к семи возможностям
@@ -160,7 +160,7 @@ def test_Г1_check_роли_допускает_мастера_и_не_допус
 
 # ------------------------------------------------- Г2: выдача роли с дисциплиной
 def test_Г2_выдача_мастера_с_дисциплиной(client):
-    """Роль + связь + `is_teacher` + семь возможностей в одном запросе."""
+    """Роль + связь + `is_teacher` + восемь возможностей в одном запросе."""
     with psycopg.connect(_test_dsn()) as conn:
         _admin(conn)
         pid = _no_roles(conn)

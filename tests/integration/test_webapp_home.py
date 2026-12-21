@@ -100,11 +100,12 @@ def test_хаб_отдаёт_блоки_и_счётчики(client):
     assert personal[1]["title"] == "Заметки"
 
 
-def test_у_студийца_личное_без_файлов(client):
-    """Файлы открыты по `files.access` (V-039 (в)), заметки — по `notes.write` (FR-F7).
+def test_у_студийца_личное_с_файлами_и_заметками(client):
+    """Файлы и заметки открыты по `files.access` и `notes.write` (V-152, FR-F7).
 
-    У студийца `files.access` снят миграцией 062: решение владельца — раздел видят
-    admin, org и master, и «нет права» студиец читает словами, а не пустым списком.
+    Решение V-152 от 21.12.2026 вернуло `files.access` роли `troupe`: строка «Файлы
+    студии» снова есть в «Личном», а видимость общих папок фильтрует сервер (только папки
+    спектаклей, `docs/development/205`). Заметки были и остаются по `notes.write`.
     """
     _api()
     with psycopg.connect(_test_dsn(), row_factory=psycopg.rows.dict_row) as conn:
@@ -126,8 +127,7 @@ def test_у_студийца_личное_без_файлов(client):
     response = client.get("/webapp/home/data", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200, response.text
     personal = response.json()["more"]["personal"]
-    assert [row["url"] for row in personal] == ["/webapp/notes"], personal
-    assert all(row["url"] != "/webapp/files" for row in personal), "студийцу файлы не открыты"
+    assert [row["url"] for row in personal] == ["/webapp/files", "/webapp/notes"], personal
 
 
 # ------------------------------------------------------------------ V-131: «Завтра»

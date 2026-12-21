@@ -1,7 +1,12 @@
 """Папки: дерево, права и удаление без потери файлов (Ш-6, docs/development/86 §3.1).
 
 Правила, которые здесь закреплены:
-  * общие папки создают `admin` и `org`, читают все; личные — только владелец (FR-K10);
+  * общие папки создают `admin` и `org`; личные — только владелец (FR-K10);
+  * читать общую папку может держатель `files.write`, а без него — только папки
+    спектаклей и их контейнеры (V-152, docs/development/205 §4.4);
+  * писать в общую папку — право `files.write`: admin/org в любую, master —
+    строго внутрь папки спектакля (V-153, §4.3); структура общих папок остаётся
+    у admin/org (`can_manage` — FR-K10);
   * путь — ключ папки, поэтому имя чистится от «/» и не может повторяться (инвариант F9);
   * переименование меняет путь у всех вложенных папок, иначе дети повисают в воздухе;
   * удаление папки не удаляет файлы: они остаются в «Без папки» (FR-M8).
@@ -40,6 +45,12 @@ def roles_of(who: dict) -> set[str]:
     return {role for role in roles if role}
 
 
+def has_cap(who: dict, code: str) -> bool:
+    """Есть ли у человека возможность. Единственный источник — `caps`, не колонка роли."""
+    caps = who.get("caps") or []
+    return "*" in caps or code in caps
+
+
 def clean_name(raw: str) -> str:
     """Имя папки: без «/», без пустоты, не длиннее разумного.
 
@@ -58,10 +69,88 @@ def clean_name(raw: str) -> str:
 
 
 def can_manage(who: dict, folder: dict) -> bool:
-    """Общую папку правят admin и org, личную — только её владелец."""
+    """Структура папки (создать/переименовать/удалить): общую правят admin и org, личную — владелец.
+
+    Запись содержимого — другое право (`can_write`): мастер кладёт файлы внутрь папки
+    спектакля, но структуру общих папок не меняет (FR-K10, V-153).
+    """
     if folder.get("scope") == "shared":
         return bool(roles_of(who) & SHARED_ROLES)
     return int(folder.get("participant_id") or 0) == int(who.get("id") or 0)
+
+
+def shared_show_visible_ids(conn) -> set[int]:
+    """Общие папки, видимые труппе: контейнеры (предки папок спектаклей) и поддеревья спектаклей.
+
+    Признак папки спектакля — `folder.project_id`, а не строка пути: путь меняется при
+    переименовании корня admin'ом, а `project_id` ссылается на проект (docs/development/205 §4.2).
+    """
+    rows = conn.execute(
+        """
+        with recursive shows as (
+          select id, parent_id from folder
+           where scope = 'shared' and deleted_at is null and project_id is not null
+        ), up as (
+          select id, parent_id from shows
+          union all
+          select p.id, p.parent_id from folder p join up u on p.id = u.parent_id
+           where p.deleted_at is null and p.scope = 'shared'
+        ), down as (
+          select id from shows
+          union all
+          select f.id from folder f join down d on f.parent_id = d.id
+           where f.deleted_at is null and f.scope = 'shared'
+        )
+        select id from up union select id from down
+        """
+    ).fetchall()
+    return {int(row["id"]) for row in rows}
+
+
+def exists_ancestor_with_project(conn, folder_id: int) -> bool:
+    """Есть ли у папки предок-папка спектакля (`project_id is not null`).
+
+    Сама папка спектакля не считается: мастер пишет в её подпапки (заметки, тексты,
+    партитуры, музыка, шумы), а не в узел «Спектакли/<спектакль>» (V-153, §4.3).
+    """
+    row = conn.execute(
+        """
+        with recursive up as (
+          select parent_id as id from folder where id = %s
+          union all
+          select f.parent_id from folder f join up u on f.id = u.id
+           where f.parent_id is not null
+        )
+        select 1 from folder f join up u on f.id = u.id
+         where f.deleted_at is null and f.scope = 'shared' and f.project_id is not null
+         limit 1
+        """,
+        (folder_id,)).fetchone()
+    return row is not None
+
+
+def can_write(conn, who: dict, folder: dict) -> bool:
+    """Можно ли класть содержимое в папку: загрузка, ссылка, перенос, порядок треков.
+
+    Личную папку пишет только владелец. Общую — admin/org с правом `files.write` в любую,
+    а master и любой другой держатель `files.write` — только строго внутри папки спектакля.
+    """
+    if folder.get("scope") != "shared":
+        return int(folder.get("participant_id") or 0) == int(who.get("id") or 0)
+    if not has_cap(who, "files.write"):
+        return False
+    if roles_of(who) & SHARED_ROLES:
+        return True
+    return exists_ancestor_with_project(conn, int(folder["id"]))
+
+
+def can_read_shared(conn, who: dict, folder: dict) -> bool:
+    """Видит ли человек папку: свою личную — всегда, общую — по `files.write` или набору §4.2."""
+    if folder.get("scope") != "shared":
+        return int(folder.get("participant_id") or 0) == int(who.get("id") or 0)
+    if has_cap(who, "files.write"):
+        return True
+    return int(folder["id"]) in shared_show_visible_ids(conn)
 
 
 def get(conn, folder_id: int) -> dict:
@@ -78,10 +167,15 @@ def _folder(conn, folder_id: int) -> dict:
     return row
 
 
-def tree(conn, scope: str, participant_id: int) -> list[dict]:
-    """Дерево папок: общее — всем, личное — только своё."""
+def tree(conn, scope: str, who: dict) -> list[dict]:
+    """Дерево папок с флагами `can_write`/`can_manage` (docs/development/205 §5.1).
+
+    Общие папки без `files.write` фильтруются по `can_read_shared`: труппа видит только
+    контейнеры и поддеревья папок спектаклей. Личные — только свои.
+    """
     if scope not in SCOPES:
         raise FolderError("folder_scope_unknown", "Неизвестный тип папки.")
+    participant_id = int(who.get("id") or 0)
     rows = conn.execute(
         "select id, parent_id, name, path, depth, project_id, created_at"
         "  from folder"
@@ -89,7 +183,21 @@ def tree(conn, scope: str, participant_id: int) -> list[dict]:
         "   and (%s = 'shared' or participant_id = %s)"
         " order by path",
         (scope, scope, participant_id)).fetchall()
-    return [dict(row) for row in rows]
+    out: list[dict] = []
+    visible = shared_show_visible_ids(conn) if scope == "shared" else set()
+    writer = has_cap(who, "files.write")
+    for row in rows:
+        item = dict(row)
+        if scope == "shared":
+            item["can_manage"] = bool(roles_of(who) & SHARED_ROLES)
+            item["can_write"] = can_write(conn, who, {**item, "scope": "shared"})
+            if not writer and int(item["id"]) not in visible:
+                continue
+        else:
+            item["can_manage"] = True
+            item["can_write"] = True
+        out.append(item)
+    return out
 
 
 def create(conn, who: dict, name: str, scope: str, parent_id: int | None) -> dict:
@@ -175,11 +283,11 @@ def rename(conn, who: dict, folder_id: int, name: str) -> dict:
 def set_order(conn, who: dict, folder_id: int, file_ids: list[int]) -> dict:
     """Порядок треков в папке. Один обработчик на оба входа: чат и экран.
 
-    Права те же, что у переименования: порядок задаёт тот, кто папкой управляет.
-    Раньше проверка была скопирована в двух маршрутах и могла разъехаться.
+    Права те же, что у записи содержимого (`can_write`): порядок задаёт тот, кто может
+    класть файлы в папку; мастер в папке спектакля может, вне её — нет (§4.3).
     """
     folder = _folder(conn, folder_id)
-    if not can_manage(who, folder):
+    if not can_write(conn, who, folder):
         raise FolderError("folder_forbidden", "Порядок задаёт владелец папки.", 403)
     updated = files_store.set_order(conn, folder_id, file_ids)
     return {"folder_id": folder_id, "path": folder["path"], "updated": updated}

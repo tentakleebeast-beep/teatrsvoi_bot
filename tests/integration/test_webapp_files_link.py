@@ -12,7 +12,7 @@
   `ResponseContentDisposition: attachment`, ключ объекта наружу не отдаётся;
 * видимость: чужой личный — 404 (как несуществующий), файл общей папки — 200,
   админ с активным грантом — 200 и `as_admin: true`;
-* `troupe` без `files.access` — 403 и запись `access.denied` в аудите;
+* человек без `files.access` (точечная отмена override с `allowed=false`) — 403 и запись `access.denied` в аудите (V-152 вернул право роли `troupe`);
 * холодный файл восстанавливается до выдачи ссылки; нет холодной копии — 410;
 * файл без `object_key` — 404 `file_not_uploaded`;
 * каждый 200 пишет `file.download` с `via: "webapp"`.
@@ -199,9 +199,16 @@ def test_админ_качает_чужой_файл_только_по_гран�
 
 
 def test_роль_без_права_получает_403_и_след_в_аудите(client, signer) -> None:
-    """V-039 (в): у troupe нет `files.access` — 403 и `access.denied`."""
+    """V-152: право `files.access` есть у труппы, отказ даёт только человек с `allowed=false`."""
     _person(572009, "troupe", "Студиец")
     file_id, _key = _file(572009, "моё.pdf", key="p572009/моё.pdf")
+    with psycopg.connect(_test_dsn()) as conn:
+        conn.execute(
+            "insert into participant_capability_override"
+            " (participant_id, capability, allowed, reason)"
+            " select id, 'files.access', false, 'тест: роль без права'"
+            "   from participant where tg_chat_id = %s", (572009,))
+        conn.commit()
     response = client.get(f"/webapp/files/{file_id}/link",
                           headers=_webapp_headers(client, 572009))
 

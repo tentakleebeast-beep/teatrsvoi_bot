@@ -47,15 +47,16 @@ SQL_FILES = sorted(INIT_DIR.glob("*.sql"))
 
 
 def test_one_revision_per_sql_file() -> None:
-    """74 файла → 74 ревизии с теми же именами: ни лишних, ни забытых.
+    """75 файлов → 75 ревизий с теми же именами: ни лишних, ни забытых.
 
     69 → 70 на 23.11.2026: типы и цвета событий (E5, docs/development/190 §7);
     70 → 71 тем же днём: файлы в двух расположениях (E4-4, 072 → 073) и проекты
     (E6-2, 075 — календарь E5 встал перед ними как 074);
     72 → 73: V-132 выдал роли `troupe` чтение расписания студии (076);
-    73 → 74: V-134 добавил личное время участия в событии (077).
+    73 → 74: V-134 добавил личное время участия в событии (077);
+    74 → 75: E15 добавил `files.write` и вернул `files.access` труппе (078).
     """
-    assert len(SQL_FILES) == 74, f"файлов db/init: {len(SQL_FILES)}, ожидалось 74"
+    assert len(SQL_FILES) == 75, f"файлов db/init: {len(SQL_FILES)}, ожидалось 75"
     assert [path.stem for path in REVISION_PATHS] == [path.stem for path in SQL_FILES]
 
 
@@ -66,7 +67,7 @@ def test_chain_is_linear_with_one_head() -> None:
     assert down[1:] == [path.stem for path in REVISION_PATHS[:-1]]
     heads = [module.revision for module in REVISIONS
              if module.revision not in set(down)]
-    assert heads == ["077_event_participant"]
+    assert heads == ["078_files_roles"]
 
 
 def test_revision_points_to_its_sql_file() -> None:

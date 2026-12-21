@@ -25,7 +25,7 @@ import psycopg
 # должен падать, если набор прав «уточнят» молча (как было с `budget.approve`).
 ORG_CAPS = {
     "budget.import", "budget.read", "budget.read.self", "budget.write", "calendar.write",
-    "feedback.send", "files.access", "notes.write", "participants.contact",
+    "feedback.send", "files.access", "files.write", "notes.write", "participants.contact",
     "participants.view", "poll.manage", "schedule.availability.self",
     "schedule.read.all", "schedule.slots", "schedule.write",
 }
@@ -52,9 +52,9 @@ def test_у_администратора_права_на_заявки_больш
 
 
 def test_набор_прав_организатора_ровно_измеренный(test_db: str) -> None:
-    """Остальные права `org` не тронуты: 15 возможностей, ровно из замера."""
+    """Остальные права `org` не тронуты: 16 возможностей (15 после 071 и `files.write` из 078)."""
     caps = _caps(test_db, "org")
-    assert len(caps) == 15, f"у org {len(caps)} возможностей: {sorted(caps)}"
+    assert len(caps) == 16, f"у org {len(caps)} возможностей: {sorted(caps)}"
     assert caps == ORG_CAPS
     assert {"budget.write", "schedule.slots", "files.access", "feedback.send"} <= caps
 
@@ -76,8 +76,9 @@ def test_голова_alembic_после_071(test_db: str) -> None:
 
     Голова сдвигается каждой новой миграцией: E1-4 добавила 072 (календарь события),
     E4 — 073 (два расположения файла), E5 — 074 (типы событий), E6-2 — 075 (проекты),
-    V-132 — 076 (чтение расписания актёру), V-134 — 077 (личное время участия).
+    V-132 — 076 (чтение расписания актёру), V-134 — 077 (личное время участия),
+    E15 — 078 (ролевой доступ к файлам).
     """
     with psycopg.connect(test_db) as conn:
         head = conn.execute("select version_num from alembic_version").fetchone()[0]
-    assert head == "077_event_participant"
+    assert head == "078_files_roles"
