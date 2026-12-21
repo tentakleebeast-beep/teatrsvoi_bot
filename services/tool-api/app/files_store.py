@@ -407,12 +407,54 @@ _FILE_SELECT = (
 )
 
 
+def file_in_active_shared_folder(conn, file_id: int) -> bool:
+    """Лежит ли файл в активной общей папке (V-154, docs/development/205 §4.4).
+
+    Колонка `file_object.scope` для этого не годится: после удаления папки она остаётся
+    `'shared'`, хотя связи с активной общей папкой больше нет.
+    """
+    row = conn.execute(
+        "select 1 from file_folder ff join folder fo on fo.id = ff.folder_id"
+        " where ff.file_id = %s and fo.deleted_at is null and fo.scope = 'shared'"
+        " limit 1", (file_id,)).fetchone()
+    return row is not None
+
+
+def _shared_folder_readable(conn, who: dict, file_id: int) -> bool:
+    """Есть ли у файла активная общая папка, которую человек вправе читать (§4.4)."""
+    from . import folders
+
+    rows = conn.execute(
+        "select fo.id, fo.scope, fo.participant_id from file_folder ff"
+        " join folder fo on fo.id = ff.folder_id"
+        " where ff.file_id = %s and fo.deleted_at is null and fo.scope = 'shared'",
+        (file_id,)).fetchall()
+    return any(folders.can_read_shared(conn, who, dict(row)) for row in rows)
+
+
+def can_edit_file(conn, who: dict, row: dict) -> bool:
+    """Можно ли править и удалять файл (docs/development/205 §4.5).
+
+    Своё — всегда. `org` с правом `files.write` — любой файл в активной общей папке
+    (V-154); чужой личный и чужой вне общей папки он не трогает. `admin` и `master`
+    чужой файл не правят: для администратора остаётся грант `access_grant` (FR-K9).
+    """
+    if int(row["participant_id"] or 0) == int(who.get("id") or 0):
+        return True
+    from . import folders
+
+    if "org" in folders.roles_of(who) and folders.has_cap(who, "files.write"):
+        return file_in_active_shared_folder(conn, int(row["id"]))
+    return False
+
+
 def file_for_viewer(conn, file_id: int, who: dict) -> tuple[dict | None, bool]:
     """Файл глазами конкретного человека: (строка, «видно по праву админа»).
 
-    Три законных случая: свой файл; общий файл (его читают все роли, FR-K10); личный —
-    если админ открыл доступ через `access_grant` (FR-K9). Во всех остальных — `None`.
-    Проверка идёт в БД на каждом запросе: отзыв доступа действует сразу, кэша прав нет.
+    Законные случаи: свой файл; файл в активной общей папке, которую человек читает
+    (`folders.can_read_shared`); личный — если админ открыл доступ через `access_grant`
+    (FR-K9). Закрытая общая папка отвечает 403 `file_forbidden`, чужой личный и
+    несуществующий — `None` (404, FR-K8). Проверка идёт в БД на каждом запросе.
     """
     from . import file_access
 
@@ -422,8 +464,10 @@ def file_for_viewer(conn, file_id: int, who: dict) -> tuple[dict | None, bool]:
         return None, False
     if int(row["participant_id"] or 0) == int(who.get("id") or 0):
         return row, False
-    if row["scope"] == "shared":
-        return row, False
+    if file_in_active_shared_folder(conn, file_id):
+        if _shared_folder_readable(conn, who, file_id):
+            return row, False
+        raise FileRejected("file_forbidden", "Этот файл закрыт.", 403)
     if "admin" in file_access.roles_of(who):
         grant = file_access.active_grant(conn, file_id, int(who.get("id") or 0))
         if grant is not None:
@@ -439,9 +483,9 @@ def file_for_reader(conn, file_id: int, who: dict) -> tuple[dict | None, bool]:
     не повторялось (docs/development/150 §3 D6). Законных случаев четыре:
 
     * свой файл;
-    * файл лежит в папке с `folder.scope = 'shared'` — её читают все роли (FR-K10);
-      истина здесь — папка, а не `file_object.scope`: колонка ставится константой
-      при вставке и в `shared` не переходит (замер 09.11.2026 — 4/4 на проде);
+    * файл лежит в активной общей папке, которую человек читает: с `files.write` —
+      любая общая, без него — только папки спектаклей (docs/development/205 §4.4).
+      Закрытая общая папка отвечает 403 `file_forbidden`, а не 404;
     * держатель `feedback.triage` — файл, приложенный к обращению (Э6, D4). Право —
       именно возможность, а не роль: `feedback.triage` живёт в
       `v_participant_capabilities`, а в `roles_of` лежат роли (`admin`, `org`, …), и
@@ -450,8 +494,6 @@ def file_for_reader(conn, file_id: int, who: dict) -> tuple[dict | None, bool]:
     * админ с активным грантом `file_access` — тогда второй элемент `True`.
 
     Иначе `(None, False)`: чужой закрытый и несуществующий неотличимы (FR-K8).
-    Мёртвую ветку `file_object.scope = 'shared'` не трогаем — она осталась в
-    `file_for_viewer` до отдельной карты про данные.
     """
     from . import file_access
 
@@ -461,12 +503,10 @@ def file_for_reader(conn, file_id: int, who: dict) -> tuple[dict | None, bool]:
         return None, False
     if int(row["participant_id"] or 0) == int(who.get("id") or 0):
         return row, False
-    shared = conn.execute(
-        "select 1 from folder fo join file_folder ff on ff.folder_id = fo.id"
-        " where ff.file_id = %s and fo.deleted_at is null and fo.scope = 'shared'"
-        " limit 1", (file_id,)).fetchone()
-    if shared is not None:
-        return row, False
+    if file_in_active_shared_folder(conn, file_id):
+        if _shared_folder_readable(conn, who, file_id):
+            return row, False
+        raise FileRejected("file_forbidden", "Этот файл закрыт.", 403)
     triage = conn.execute(
         "select 1 from v_participant_capabilities"
         " where participant_id = %s and capability = 'feedback.triage'",
@@ -507,19 +547,21 @@ def feedback_attachments(conn, feedback_ids: list[int]) -> dict[int, list[dict]]
 
 
 def remove(conn, who: dict, file_id: int) -> dict:
-    """Мягко удалить свой файл: строка остаётся, но больше нигде не видна (FR-M8, FR-L8).
+    """Мягко удалить файл: строка остаётся, но больше нигде не видна (FR-M8, FR-L8).
 
-    Удаляет только владелец: чужой личный файл отвечает 404, как несуществующий (FR-K8),
-    и админ здесь не исключение — доступ админа к чужому файлу открывается grant'ом
-    (`file_access`), а не правом стереть его. Связи с папками снимаются, сами папки
-    остаются: файл уходит из выдачи, списков и архивов папок (FR-M8).
+    Удаляет владелец, а в активной общей папке — ещё и организатор с правом
+    `files.write` (V-154, docs/development/205 §4.5). Чужой файл отвечает 404, как
+    несуществующий (FR-K8), и админ здесь не исключение — доступ админа к чужому
+    файлу открывается grant'ом (`file_access`), а не правом стереть его. Связи с
+    папками снимаются, сами папки остаются (FR-M8).
 
     Байты в хранилище не трогаем: `deleted_at` — обратимая метка (`db/init/046`), и
     второй записи о том же файле не появится, пока строка жива. Квота освобождается
     сразу — `used_bytes` считает только `deleted_at is null`.
     """
-    row = file_for(conn, file_id, int(who.get("id") or 0))
-    if row is None:
+    row = conn.execute(f"{_FILE_SELECT} where f.id = %s and f.deleted_at is null",
+                       (file_id,)).fetchone()
+    if row is None or not can_edit_file(conn, who, dict(row)):
         raise FileRejected("file_not_found", "Файл не найден.", 404)
     if row.get("scope") == FEEDBACK_SCOPE:
         link = conn.execute(
@@ -1110,10 +1152,17 @@ def search_files(conn, who: dict, q: str = "", folder: str = "", kind: str = "",
     if only_mine:
         where.append("f.participant_id = %(me)s")
     else:
+        from . import folders
+
+        writer = folders.has_cap(who, "files.write")
+        visible = sorted(folders.shared_show_visible_ids(conn)) if not writer else []
+        params["shared_all"] = writer
+        params["visible"] = visible
         where.append("(f.participant_id = %(me)s or exists ("
                      "select 1 from file_folder vf join folder vfo on vfo.id = vf.folder_id"
                      " where vf.file_id = f.id and vfo.deleted_at is null"
-                     "   and vfo.scope = 'shared'))")
+                     "   and vfo.scope = 'shared'"
+                     "   and (%(shared_all)s or vfo.id = any(%(visible)s))))")
     params["me"] = me
 
     text = " ".join((q or "").split())
@@ -1325,6 +1374,11 @@ def link_drive(conn, who: dict, url: str, *, name: str | None = None,
     Байтов у нас нет: строку пишем прямой вставкой, `save_committed` не участвует —
     квота, дедупликация по `sha256` и разбор аудио/текста не вызываются.
 
+    Ссылка обязана лежать в папке — личной или общей (V-157): без `folder_id` отказ
+    400 `folder_required` после разбора URL. Сначала проверяется адрес (прежние отказы
+    `link_not_https`, `link_host_not_allowed`, `link_not_parsed`), потом папка: её
+    существование и право писать в неё (`folders.can_write`).
+
     Дубль: своя живая строка или живая из общей папки — 409 `link_exists` с именем; чужая
     закрытая (живая или удалённая) — 409 `link_exists_other` без имени. Своя **удалённая**
     строка не отказ, а воскрешение (`deleted_at = null`, `id` прежний, поля из запроса):
@@ -1335,6 +1389,20 @@ def link_drive(conn, who: dict, url: str, *, name: str | None = None,
     индекс переживает мягкое удаление, и без этой формы второй запрос падал бы 500.
     """
     parsed = parse_drive_url(url)
+    if folder_id is None:
+        raise FileRejected("folder_required",
+                           "Ссылка на Drive должна лежать в папке: выберите личную или общую.",
+                           400)
+    from . import folders
+
+    folder = conn.execute(
+        "select id, scope, participant_id, path from folder where id = %s and deleted_at is null",
+        (folder_id,)).fetchone()
+    if folder is None:
+        raise FileRejected("folder_not_found", "Папка не найдена.", 404)
+    if not folders.can_write(conn, who, dict(folder)):
+        raise FileRejected("folder_forbidden", "В эту папку класть нельзя.", 403)
+
     file_id = parsed["file_id"]
     is_folder = parsed["is_folder"]
     owner = int(who.get("id") or 0)
@@ -1349,15 +1417,7 @@ def link_drive(conn, who: dict, url: str, *, name: str | None = None,
     kind = "folder" if is_folder else kind_by_name(title)
     note = clean_description(description)
     path = " ".join((drive_path or "").split())[:200] or None
-
-    folder = None
-    if folder_id is not None:
-        folder = conn.execute(
-            "select id, path, scope from folder where id = %s and deleted_at is null",
-            (folder_id,)).fetchone()
-        if folder is None:
-            raise FileRejected("folder_not_found", "Папка не найдена.", 404)
-    scope = folder["scope"] if folder is not None else "personal"
+    scope = folder["scope"]
 
     payload = {"title": title, "kind": kind, "note": note, "path": path,
                "drive_url": parsed["drive_url"], "scope": scope, "folder": folder}
@@ -1385,14 +1445,15 @@ def link_drive(conn, who: dict, url: str, *, name: str | None = None,
 def update_meta(conn, who: dict, file_id: int, *, name: str | None = None,
                 description: str | None = None, touch_name: bool = False,
                 touch_description: bool = False) -> dict:
-    """Название и описание файла: только владелец (V-124, docs/development/192 §6.4).
+    """Название и описание файла: владелец, а в общей папке — ещё и организатор (§4.5).
 
     Чужой и несуществующий неотличимы — 404, а не 403 (`FR-K8`). `kind`, `storage`, связи
     с папками и `created_at` не меняются; переименование garage-файла меняет слово и чип
     (расширение в имени) — это ожидаемо.
     """
-    row = file_for(conn, file_id, int(who.get("id") or 0))
-    if row is None:
+    row = conn.execute(f"{_FILE_SELECT} where f.id = %s and f.deleted_at is null",
+                       (file_id,)).fetchone()
+    if row is None or not can_edit_file(conn, who, dict(row)):
         raise FileRejected("file_not_found", "Файл не найден.", 404)
 
     before: dict = {}

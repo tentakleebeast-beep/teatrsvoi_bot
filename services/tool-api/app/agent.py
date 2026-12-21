@@ -78,7 +78,7 @@ def apply_action(conn, who: dict, action_id: int) -> dict:
     file_id = int(row["file_id"] or payload.get("file_id") or 0)
     folder_id = int(payload.get("folder_id") or 0)
     folder = folders.get(conn, folder_id) if folder_id else None
-    if folder is None or not folders.can_manage(who, folder):
+    if folder is None or not folders.can_write(conn, who, folder):
         return {"ok": False, "error": "forbidden", "message": "папка недоступна"}
     conn.execute("delete from file_folder where file_id = %s", (file_id,))
     files_store.add_to_folder(conn, file_id, folder_id)

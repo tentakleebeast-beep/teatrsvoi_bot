@@ -325,7 +325,8 @@ SECTIONS: tuple[WebappSection, ...] = (
                   "/webapp/admin/t/event-types", "буквы, цвета, порядок",
                   page="EVENT_TYPES_PAGE"),
     # Личный раздел на «Ещё»: решение V-039 (в) — файлы видят admin, org и master.
-    # Право — `files.access`; у troupe его сняла миграция 062, и он читает отказ словами.
+    # Право — `files.access`: раздел видят admin, org, master и troupe (V-039 (в), V-152,
+    # docs/development/205). Что именно видно труппе, фильтрует `folders.can_read_shared`.
     WebappSection("files", ("files.access",), "Файлы студии",
                   "/webapp/files", "записи, фонограммы, тексты", group=PERSONAL),
     # Заметки — личное у всех: право `notes.write` есть у каждой действующей роли,

@@ -227,11 +227,23 @@ def test_папку_создают_переименовывают_и_закры�
 
 
 def test_участник_не_правит_папки_с_экрана(client) -> None:
+    """Труппа видит раздел (V-152), но общими папками не управляет: `can_manage=false`."""
+    _person(558062, "admin", "Администратор папок")
+    admin_screen = _webapp_headers(client, 558062)
+    folder = client.post("/webapp/folders", json={"name": "Общая Ш-08", "scope": "shared"},
+                         headers=admin_screen)
+    assert folder.status_code == 200, folder.text
+    folder_id = folder.json()["id"]
+
     troupe = _person(558061, "troupe", "Участник")
     screen = _webapp_headers(client, 558061)
     assert client.post("/webapp/folders", json={"name": "Чужая папка", "scope": "shared"},
                        headers=screen).status_code == 403
-    assert client.get("/webapp/folders", headers=screen).status_code == 403
-    assert client.post("/webapp/folders/1/rename", json={"name": "Захват"},
+    tree = client.get("/webapp/folders", headers=screen)
+    assert tree.status_code == 200, tree.text
+    assert all(row["can_manage"] is False and row["can_write"] is False
+               for row in tree.json()["data"]), "труппе отдали управление или запись в общие папки"
+    assert "Чужая папка" not in {row["path"] for row in tree.json()["data"]}
+    assert client.post(f"/webapp/folders/{folder_id}/rename", json={"name": "Захват"},
                        headers=screen).status_code == 403
-    assert troupe  # вход без прав — не ошибка входа, а отказ по праву
+    assert troupe  # вход без прав на управление — не ошибка входа, а отказ по праву

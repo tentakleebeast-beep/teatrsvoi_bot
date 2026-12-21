@@ -28,6 +28,8 @@ def _upload_folder(conn, folder_id: int | None, who: dict) -> dict | None:
 
     Проверка одна на `presign` и `commit`: разойдись они — человек получит ссылку на
     загрузку в папку, куда подтверждение не пустит, и файл останется сиротой в хранилище.
+    Право записи — `folders.can_write` (V-153, docs/development/205 §4.3): admin/org —
+    любая общая папка, master — строго внутри папки спектакля, труппа — только своя личная.
     """
     if folder_id is None:
         return None
@@ -35,7 +37,7 @@ def _upload_folder(conn, folder_id: int | None, who: dict) -> dict | None:
         folder = folders.get(conn, int(folder_id))
     except folders.FolderError:
         raise
-    if not folders.can_manage(who, folder):
+    if not folders.can_write(conn, who, folder):
         raise ApiError(status.HTTP_403_FORBIDDEN, "В эту папку класть нельзя.",
                        code="folder_forbidden")
     return folder
@@ -221,10 +223,10 @@ class FolderRenameIn(core.ApiIn):
 @router.get("/folders")
 def folders_tree(scope: Literal["shared", "personal"] = Query(default="shared"),
                  who: dict = Depends(core.current)) -> dict:
-    """Дерево общих папок — всем, личных — только владельцу."""
+    """Дерево общих папок — по `can_read_shared`, личных — только владельцу (docs 205 §5.1)."""
     with core.pool.connection() as conn:
         try:
-            rows = folders.tree(conn, scope, int(who.get("id") or 0))
+            rows = folders.tree(conn, scope, who)
         except folders.FolderError:
             raise
     return {"ok": True, "data": rows, "count": len(rows)}
@@ -339,7 +341,7 @@ class WebAppMetaIn(core.ApiIn):
 
 @router.get("/webapp/files/list")
 def webapp_files_list(who: dict = Depends(core.webapp_actor)) -> dict:
-    core._webapp_require(who, "files.access")  # V-039 (в): файлы — admin, org, master
+    core._webapp_require(who, "files.access")  # V-039 (в), V-152: файлы — admin, org, master и troupe (папки спектаклей)
     participant_id = int(who["id"])
     with core.pool.connection() as conn:
         rows = files_store.list_files(conn, participant_id, 100)
@@ -360,7 +362,7 @@ def webapp_files_presign(body: WebAppPresignIn,
     """
     # Роли нужны проверке папки: `_webapp_require` отдаёт участника вместе с ними,
     # а сырой `who` из `webapp_actor` ролей не знает — тогда общая папка всегда 403.
-    viewer = core._webapp_require(who, "files.access")  # V-039 (в): файлы — admin, org, master
+    viewer = core._webapp_require(who, "files.access")  # V-039 (в), V-152: файлы — admin, org, master и troupe (папки спектаклей)
     participant_id = int(who["id"])
     try:
         files_store.detect_kind(body.name, body.mime, b"")
@@ -398,7 +400,7 @@ def webapp_files_commit(body: WebAppCommitIn,
     Ключ обязан принадлежать человеку: иначе presigned-ссылка станет способом перезаписать
     чужой файл, подставив чужой ключ.
     """
-    viewer = core._webapp_require(who, "files.access")  # V-039 (в): файлы — admin, org, master
+    viewer = core._webapp_require(who, "files.access")  # V-039 (в), V-152: файлы — admin, org, master и troupe (папки спектаклей)
     participant_id = int(who["id"])
     prefix = f"p{participant_id}/"
     if not body.object_key.startswith(prefix) or "/" in body.object_key[len(prefix):]:
@@ -451,9 +453,15 @@ def webapp_files_link(body: WebAppLinkIn, who: dict = Depends(core.webapp_actor)
 
     Байтов у нас нет: адрес разбирается без сетевых запросов, `size_bytes`, `sha256` и
     `drive_mime` остаются пустыми. Папка Drive принимается как отдельная запись с
-    `kind='folder'`; отказ — только чужой хост, не-https и неразобранный адрес.
+    `kind='folder'`. Ссылка обязана лежать в папке (V-157): порядок проверок —
+    `files.access` → разбор URL → `folder_required` → папка и `can_write` (§5.3).
     """
     viewer = core._webapp_require(who, "files.access")
+    files_store.parse_drive_url(body.url)             # сначала адрес, потом папка
+    if body.folder_id is None:
+        raise ApiError(status.HTTP_400_BAD_REQUEST,
+                       "Ссылка на Drive должна лежать в папке: выберите личную или общую.",
+                       code="folder_required")
     with core.pool.connection() as conn:
         _upload_folder(conn, body.folder_id, viewer)
         try:
@@ -558,11 +566,20 @@ class FileToFolderIn(core.ApiIn):
 
 
 
-def _folder_readable(folder: dict, who: dict) -> bool:
-    """Общую папку читают все роли, личную — только владелец (FR-K10)."""
+def _folder_readable(conn, folder: dict, who: dict) -> None:
+    """Пускать ли в папку на чтение: своя личная — да, чужая — 404; закрытая общая — 403.
+
+    Общую папку без `files.write` видно только по `folders.can_read_shared` (папки
+    спектаклей и их контейнеры); чужая личная по-прежнему не подтверждает существование
+    (FR-K8). docs/development/205 §4.4.
+    """
     if folder["scope"] == "shared":
-        return True
-    return int(folder["participant_id"] or 0) == int(who.get("id") or 0)
+        if not folders.can_read_shared(conn, who, folder):
+            raise ApiError(status.HTTP_403_FORBIDDEN, "Эта папка закрыта.",
+                           code="folder_forbidden")
+        return
+    if int(folder["participant_id"] or 0) != int(who.get("id") or 0):
+        raise ApiError(status.HTTP_404_NOT_FOUND, "Папка не найдена.", code="folder_not_found")
 
 
 
@@ -579,8 +596,7 @@ def folder_files(folder_id: int, who: dict = Depends(core.current)) -> dict:
     """Содержимое папки в порядке воспроизведения: `position`, затем числовой префикс."""
     with core.pool.connection() as conn:
         folder = _folder_or_404(conn, folder_id)
-        if not _folder_readable(folder, who):
-            raise ApiError(status.HTTP_404_NOT_FOUND, "Папка не найдена.", code="folder_not_found")
+        _folder_readable(conn, folder, who)
         items = files_store.folder_files(conn, folder_id)
     for item in items:
         item.pop("object_key", None)          # ключ в хранилище наружу не отдаём
@@ -614,7 +630,7 @@ def file_to_folder(file_id: int, body: FileToFolderIn,
             conn.execute("delete from file_folder where file_id = %s", (file_id,))
             return {"ok": True, "folder_id": None}
         folder = _folder_or_404(conn, body.folder_id)
-        if not _folder_readable(folder, who) or not folders.can_manage(who, folder):
+        if not folders.can_write(conn, who, folder):
             raise ApiError(status.HTTP_403_FORBIDDEN, "В эту папку класть нельзя.", code="folder_forbidden")
         conn.execute("delete from file_folder where file_id = %s", (file_id,))
         files_store.add_to_folder(conn, file_id, int(body.folder_id))
@@ -629,8 +645,7 @@ def folder_zip(folder_id: int, who: dict = Depends(core.current)):
     """Архив папки целиком: порядок внутри — как на экране (FR-M6)."""
     with core.pool.connection() as conn:
         folder = _folder_or_404(conn, folder_id)
-        if not _folder_readable(folder, who):
-            raise ApiError(status.HTTP_404_NOT_FOUND, "Папка не найдена.", code="folder_not_found")
+        _folder_readable(conn, folder, who)
         handle, skipped = files_store.stream_folder_zip(conn, folder,
                                                         max_bytes=core.ZIP_MAX_BYTES)
         core.audit(conn, "human", who.get("id"), "folder.zip", "folder", str(folder_id),
@@ -657,21 +672,36 @@ def folder_zip(folder_id: int, who: dict = Depends(core.current)):
 
 def _webapp_folder(conn, folder_id: int, who: dict) -> dict:
     folder = _folder_or_404(conn, folder_id)
-    if not _folder_readable(folder, who):
-        raise ApiError(status.HTTP_404_NOT_FOUND, "Папка не найдена.", code="folder_not_found")
+    _folder_readable(conn, folder, who)
     return folder
 
 
 
 @router.get("/webapp/folder/{folder_id}/files")
 def webapp_folder_files(folder_id: int, who: dict = Depends(core.webapp_actor)) -> dict:
-    """Треки папки с готовыми ссылками на прослушивание (по 15 минут каждая)."""
-    core._webapp_require(who, "files.access")  # V-039 (в): файлы — admin, org, master
+    """Треки папки с готовыми ссылками на прослушивание (по 15 минут каждая).
+
+    Флаги приходят с сервера (docs/development/205 §5.1): папка несёт `can_write` и
+    `can_manage`, каждый файл — `owner`, `can_edit`, `can_delete`. Экран решает по ним,
+    а не пересчитывает роли сам.
+    """
+    viewer = core._webapp_require(who, "files.access")
     with core.pool.connection() as conn:
-        folder = _webapp_folder(conn, folder_id, who)
+        folder = _webapp_folder(conn, folder_id, viewer)
         items = files_store.folder_files(conn, folder_id)
+        owner_ids = _file_owners(conn, items)
+        can_write = folders.can_write(conn, viewer, folder)
+        can_manage = folders.can_manage(viewer, folder)
+    me = int(viewer.get("id") or 0)
+    org_shared = (folder["scope"] == "shared"
+                  and "org" in folders.roles_of(viewer)
+                  and folders.has_cap(viewer, "files.write"))
     for item in items:
         key = item.pop("object_key", None)
+        own = owner_ids.get(int(item["id"]), 0) == me
+        item["owner"] = own
+        item["can_edit"] = own or org_shared
+        item["can_delete"] = own or org_shared
         if item.get("storage") == "drive":
             # Ссылке подпись не нужна: ключа нет, а открывать её надо в Drive (§6.7).
             item["url"] = ""
@@ -680,8 +710,19 @@ def webapp_folder_files(folder_id: int, who: dict = Depends(core.webapp_actor)) 
             item["url"] = files_store.presigned_url(key, item["name"] or "track") if key else ""
             item["open_url"] = ""
     return {"ok": True,
-            "folder": {"id": folder["id"], "path": folder["path"], "scope": folder["scope"]},
+            "folder": {"id": folder["id"], "path": folder["path"], "scope": folder["scope"],
+                       "can_write": can_write, "can_manage": can_manage},
             "data": items, "count": len(items)}
+
+
+def _file_owners(conn, items: list[dict]) -> dict[int, int]:
+    """Владельцы файлов папки: один запрос, чтобы не звать `can_edit_file` на каждый."""
+    ids = [int(item["id"]) for item in items]
+    if not ids:
+        return {}
+    rows = conn.execute("select id, participant_id from file_object where id = any(%s)",
+                        (ids,)).fetchall()
+    return {int(row["id"]): int(row["participant_id"] or 0) for row in rows}
 
 
 
@@ -795,7 +836,7 @@ def webapp_folders_tree(scope: Literal["shared", "personal"] = Query(default="sh
     """Дерево папок на экране — тот же `folders.tree`, что отдаёт чат."""
     viewer = core._webapp_require(who, "files.access")
     with core.pool.connection() as conn:
-        rows = folders.tree(conn, scope, int(viewer.get("id") or 0))
+        rows = folders.tree(conn, scope, viewer)
     return {"ok": True, "data": rows, "count": len(rows)}
 
 
@@ -817,7 +858,7 @@ def webapp_file_view(file_id: int, who: dict = Depends(core.webapp_actor)) -> di
     Холодный файл возвращается в горячий бакет до выдачи ссылки; нет холодной
     копии — 410, а не пустая ссылка.
     """
-    reader = core._webapp_require(who, "files.access")  # V-039 (в): файлы — admin, org, master
+    reader = core._webapp_require(who, "files.access")  # V-039 (в), V-152: файлы — admin, org, master и troupe (папки спектаклей)
     with core.pool.connection() as conn:
         row, as_admin = files_store.file_for_reader(conn, file_id, reader)
         if row is None:
@@ -888,7 +929,7 @@ def webapp_file_link(file_id: int, who: dict = Depends(core.webapp_actor)) -> di
     выдача ссылки, а не факт получения байтов — скачивание происходит уже на
     домене хранилища (так же устроен `file.view`).
     """
-    reader = core._webapp_require(who, "files.access")  # V-039 (в): файлы — admin, org, master
+    reader = core._webapp_require(who, "files.access")  # V-039 (в), V-152: файлы — admin, org, master и troupe (папки спектаклей)
     with core.pool.connection() as conn:
         row, as_admin = files_store.file_for_reader(conn, file_id, reader)
         if row is None:

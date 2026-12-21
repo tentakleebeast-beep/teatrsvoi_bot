@@ -32,7 +32,7 @@ MAX_LIST = 50
 
 
 def folder_by_path(conn, path: str, who: dict) -> dict | None:
-    """Папка по пути: общая или своя личная. Чужая личная не находится (FR-K10)."""
+    """Папка по пути: видимая общая или своя личная. Чужая личная и закрытая общая не находится."""
     clean = "/".join(part.strip() for part in (path or "").split("/") if part.strip())
     if not clean:
         return None
@@ -40,7 +40,10 @@ def folder_by_path(conn, path: str, who: dict) -> dict | None:
         "select id, scope, participant_id, path from folder"
         " where scope = 'shared' and path = %s and deleted_at is null", (clean,)).fetchone()
     if shared:
-        return shared
+        folder = dict(shared)
+        if not folders.can_read_shared(conn, who, folder):
+            return None
+        return folder
     return conn.execute(
         "select id, scope, participant_id, path from folder"
         " where scope = 'personal' and participant_id = %s and path = %s and deleted_at is null",
@@ -117,7 +120,7 @@ def run_propose_move(conn, who: dict, args: dict) -> dict:
     if folder is None:
         return {"ok": False, "error": "folder_not_found",
                 "message": f"папки «{path}» нет — предложите существующую"}
-    if not folders.can_manage(who, folder):
+    if not folders.can_write(conn, who, folder):
         return {"ok": False, "error": "forbidden", "message": "в эту папку класть нельзя"}
     payload = {"file_id": file_id, "file_name": row["name"],
                "folder_id": int(folder["id"]), "folder_path": folder["path"]}

@@ -6,7 +6,7 @@
 
 Что проверяется (критерии карты t_a487695a):
   * у `org` и `troupe` больше нет `system.health`, у `admin` — `quota.manage`;
-  * составы прав ролей равны замеру после 071 (15 / 4 / 24), а не «примерно»;
+  * составы прав ролей равны замеру после 071 с поправкой 078 (16 / 5 / 25), а не «примерно»;
   * `admin` сохраняет `system.health`: кнопка «Сервисы» и экран сервисов — его;
   * повторный накат `db/init/071_drop_dead_capabilities.sql` ничего не меняет;
   * голова Alembic — `071_drop_dead_capabilities`.
@@ -26,16 +26,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 #: прав «уточнят» молча.
 ORG_CAPS = {
     "budget.import", "budget.read", "budget.read.self", "budget.write", "calendar.write",
-    "feedback.send", "files.access", "notes.write", "participants.contact",
+    "feedback.send", "files.access", "files.write", "notes.write", "participants.contact",
     "participants.view", "poll.manage", "schedule.availability.self",
     "schedule.read.all", "schedule.slots", "schedule.write",
 }
-TROUPE_CAPS = {"budget.read.self", "feedback.send", "notes.write",
+TROUPE_CAPS = {"budget.read.self", "feedback.send", "files.access", "notes.write",
                "schedule.availability.self", "schedule.read.all"}
 ADMIN_CAPS = {
     "admin.panel", "audit.view", "budget.import", "budget.read", "budget.read.self",
     "budget.write", "calendar.write", "feedback.send", "feedback.triage",
-    "files.access", "howto.read", "notes.write", "notify.send",
+    "files.access", "files.write", "howto.read", "notes.write", "notify.send",
     "participants.contact", "participants.manage", "participants.view",
     "poll.manage", "poll.results.all", "registration.code.issue",
     "schedule.availability.self", "schedule.read.all", "schedule.slots",
@@ -89,8 +89,9 @@ def test_голова_alembic_после_071(test_db: str) -> None:
 
     Голова сдвигается каждой новой миграцией: E1-4 добавила 072 (календарь события),
     E4 — 073 (два расположения файла), E5 — 074 (типы событий), E6-2 — 075 (проекты),
-    V-132 — 076 (чтение расписания актёру), V-134 — 077 (личное время участия).
+    V-132 — 076 (чтение расписания актёру), V-134 — 077 (личное время участия),
+    E15 — 078 (ролевой доступ к файлам).
     """
     with psycopg.connect(test_db) as conn:
         head = conn.execute("select version_num from alembic_version").fetchone()[0]
-    assert head == "077_event_participant"
+    assert head == "078_files_roles"

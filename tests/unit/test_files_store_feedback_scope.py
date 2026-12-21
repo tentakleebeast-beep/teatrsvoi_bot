@@ -154,7 +154,7 @@ def test_приложенный_скриншот_видит_держатель_t
     monkeypatch.setattr(file_access, "active_grant", lambda conn, fid, pid: None)
     conn = _ScriptedConn([
         ("from file_object f", [_file_row()]),
-        ("folder fo join", []),
+        ("from file_folder ff join folder fo", []),
         ("v_participant_capabilities", [{"capability": "feedback.triage"}]),
         ("from feedback_attachment", [{"file_id": 91}]),
     ])
@@ -171,7 +171,7 @@ def test_скриншот_без_связи_не_виден_даже_админ�
     monkeypatch.setattr(file_access, "active_grant", lambda conn, fid, pid: None)
     conn = _ScriptedConn([
         ("from file_object f", [_file_row()]),
-        ("folder fo join", []),
+        ("from file_folder ff join folder fo", []),
         ("v_participant_capabilities", [{"capability": "feedback.triage"}]),
         ("from feedback_attachment", []),
     ])
@@ -185,7 +185,7 @@ def test_личный_файл_автора_остался_невидимым(mo
     monkeypatch.setattr(file_access, "active_grant", lambda conn, fid, pid: None)
     conn = _ScriptedConn([
         ("from file_object f", [_file_row(scope="personal", participant_id=9)]),
-        ("folder fo join", []),
+        ("from file_folder ff join folder fo", []),
         ("v_participant_capabilities", [{"capability": "feedback.triage"}]),
         ("from feedback_attachment", []),
     ])

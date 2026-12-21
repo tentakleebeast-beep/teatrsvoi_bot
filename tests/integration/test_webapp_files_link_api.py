@@ -19,8 +19,27 @@ import json
 import psycopg
 import pytest
 
-from tests.conftest import _test_dsn
+from tests.conftest import ADMIN_CHAT, _test_dsn
 from tests.integration.webapp_files_support import file_row, headers, participant
+
+
+def _personal(chat_id: int = ADMIN_CHAT) -> int:
+    """Своя личная папка участника: `folder_id` обязателен для ссылки (V-157)."""
+    participant(chat_id)
+    with psycopg.connect(_test_dsn()) as conn:
+        pid = int(conn.execute("select id from participant where tg_chat_id = %s",
+                               (chat_id,)).fetchone()[0])
+        path = "Личное/Мои документы"
+        row = conn.execute(
+            "select id from folder where scope = 'personal' and participant_id = %s"
+            "   and path = %s and deleted_at is null", (pid, path)).fetchone()
+        if row is None:
+            row = conn.execute(
+                "insert into folder (scope, participant_id, name, path)"
+                " values ('personal', %s, 'Мои документы', %s) returning id",
+                (pid, path)).fetchone()
+        conn.commit()
+        return int(row[0])
 
 ACCEPTED = [
     ("https://drive.google.com/file/d/abcdefghijklmnop/view", False),
@@ -36,7 +55,8 @@ ACCEPTED = [
 @pytest.mark.parametrize("url,is_folder", ACCEPTED)
 def test_адрес_принимается_и_становится_каноническим(client, url, is_folder) -> None:
     """Семь форм адреса: и файл, и папка, и `open?id=`, и хвост `?usp=sharing`."""
-    answer = client.post("/webapp/files/link", json={"url": url}, headers=headers(client))
+    answer = client.post("/webapp/files/link",
+                         json={"url": url, "folder_id": _personal()}, headers=headers(client))
     assert answer.status_code == 200, answer.text
     row = answer.json()["file"]
     row_id = row["id"]
@@ -82,7 +102,7 @@ def test_имя_и_путь_берутся_из_формы(client) -> None:
         "/webapp/files/link",
         json={"url": "https://drive.google.com/drive/folders/abcdefghijklmnop",
               "name": "Пурга — материалы", "drive_path": "Спектакли/Пурга",
-              "description": "  афиши и фото  "},
+              "description": "  афиши и фото  ", "folder_id": _personal()},
         headers=headers(client))
     assert answer.status_code == 200, answer.text
     row = answer.json()["file"]
@@ -92,28 +112,31 @@ def test_имя_и_путь_берутся_из_формы(client) -> None:
 
 
 def test_ссылка_ложится_в_выбранную_папку(client) -> None:
-    """`folder_id` необязателен; с ним ссылка видна в папке, без него — в «Без папки»."""
-    folder_id = _shared("Спектакли")
+    """`folder_id` обязателен (V-157): с ним ссылка видна в выбранной папке."""
+    folder_id = _personal()
     answer = client.post("/webapp/files/link",
                          json={"url": "https://drive.google.com/file/d/abcdefghijklmnop/view",
                                "folder_id": folder_id},
                          headers=headers(client))
     assert answer.status_code == 200, answer.text
     row = answer.json()["file"]
-    assert row["folder_id"] == folder_id and row["folder"] == "Спектакли"
+    assert row["folder_id"] == folder_id and row["folder"] == "Личное/Мои документы"
     stored = file_row(row["id"])
-    assert stored["scope"] == "shared"
+    assert stored["scope"] == "personal"
 
 
 def test_дубль_своей_ссылки_с_именем(client) -> None:
     """Своя ссылка: 409 `link_exists` с именем — человеку нужно знать, что уже есть."""
     url = "https://drive.google.com/file/d/dupeOWN0001/view"
-    first = client.post("/webapp/files/link", json={"url": url, "name": "Смета Пурги"},
+    folder_id = _personal()
+    first = client.post("/webapp/files/link",
+                        json={"url": url, "name": "Смета Пурги", "folder_id": folder_id},
                         headers=headers(client))
     assert first.status_code == 200
     before = _count()
 
-    second = client.post("/webapp/files/link", json={"url": url}, headers=headers(client))
+    second = client.post("/webapp/files/link",
+                         json={"url": url, "folder_id": folder_id}, headers=headers(client))
     assert second.status_code == 409
     body = second.json()
     assert body["code"] == "link_exists"
@@ -125,11 +148,14 @@ def test_дубль_чужой_закрытой_ссылки_без_имени(c
     """Чужая закрытая: 409 `link_exists_other` **без имени** — иначе FR-K8 нарушен перебором."""
     url = "https://drive.google.com/file/d/dupeOTHER01/view"
     owner = headers(client, 770101)
-    assert client.post("/webapp/files/link", json={"url": url, "name": "Чужая смета"},
+    assert client.post("/webapp/files/link",
+                       json={"url": url, "name": "Чужая смета",
+                             "folder_id": _personal(770101)},
                        headers=owner).status_code == 200
 
     stranger = headers(client, 770102)
-    answer = client.post("/webapp/files/link", json={"url": url}, headers=stranger)
+    answer = client.post("/webapp/files/link",
+                         json={"url": url, "folder_id": _personal(770102)}, headers=stranger)
     assert answer.status_code == 409
     body = answer.json()
     assert body["code"] == "link_exists_other"
@@ -177,7 +203,9 @@ def test_удалённая_своя_ссылка_воскрешается(clien
     """
     url = "https://drive.google.com/file/d/reviveOWN01/view"
     auth = headers(client)
-    first = client.post("/webapp/files/link", json={"url": url, "name": "Смета Пурги"},
+    folder_id = _personal()
+    first = client.post("/webapp/files/link",
+                        json={"url": url, "name": "Смета Пурги", "folder_id": folder_id},
                         headers=auth)
     assert first.status_code == 200, first.text
     row_id = first.json()["file"]["id"]
@@ -186,7 +214,8 @@ def test_удалённая_своя_ссылка_воскрешается(clien
 
     again = client.post("/webapp/files/link",
                         json={"url": url, "name": "Смета Пурги — новая",
-                              "description": "  версия после правок  "},
+                              "description": "  версия после правок  ",
+                              "folder_id": folder_id},
                         headers=auth)
     assert again.status_code == 200, again.text
     revived = again.json()["file"]
@@ -208,10 +237,13 @@ def test_воскрешение_пишет_событие_с_revived(client) -> 
     """Аудит `file.drive_link` различает воскрешение: `revived: true` в записи события."""
     url = "https://drive.google.com/file/d/reviveAUD01/view"
     auth = headers(client)
-    first = client.post("/webapp/files/link", json={"url": url, "name": "Афиша"}, headers=auth)
+    folder_id = _personal()
+    first = client.post("/webapp/files/link",
+                        json={"url": url, "name": "Афиша", "folder_id": folder_id}, headers=auth)
     row_id = first.json()["file"]["id"]
     client.delete(f"/webapp/files/{row_id}", headers=auth)
-    assert client.post("/webapp/files/link", json={"url": url, "name": "Афиша"},
+    assert client.post("/webapp/files/link",
+                       json={"url": url, "name": "Афиша", "folder_id": folder_id},
                        headers=auth).status_code == 200
 
     events = _drive_audit(row_id)
@@ -224,13 +256,17 @@ def test_удалённая_чужая_закрытая_ссылка_без_им
     """Чужую удалённую закрытую не воскрешаем: 409 `link_exists_other`, имени нет."""
     url = "https://drive.google.com/file/d/reviveOTH01/view"
     owner = headers(client, 770201)
-    first = client.post("/webapp/files/link", json={"url": url, "name": "Чужая афиша"},
+    first = client.post("/webapp/files/link",
+                        json={"url": url, "name": "Чужая афиша",
+                              "folder_id": _personal(770201)},
                         headers=owner)
     assert first.status_code == 200, first.text
     row_id = first.json()["file"]["id"]
     assert client.delete(f"/webapp/files/{row_id}", headers=owner).status_code == 200
 
-    answer = client.post("/webapp/files/link", json={"url": url}, headers=headers(client, 770202))
+    answer = client.post("/webapp/files/link",
+                         json={"url": url, "folder_id": _personal(770202)},
+                         headers=headers(client, 770202))
     assert answer.status_code == 409, answer.text
     body = answer.json()
     assert body["code"] == "link_exists_other"
@@ -250,7 +286,9 @@ def test_гонка_мимо_проверки_дубля_даёт_409(client, mo
 
     url = "https://drive.google.com/file/d/raceWIND01/view"
     auth = headers(client)
-    first = client.post("/webapp/files/link", json={"url": url, "name": "Гонка формы"},
+    folder_id = _personal()
+    first = client.post("/webapp/files/link",
+                        json={"url": url, "name": "Гонка формы", "folder_id": folder_id},
                         headers=auth)
     assert first.status_code == 200, first.text
     row_id = first.json()["file"]["id"]
@@ -263,7 +301,8 @@ def test_гонка_мимо_проверки_дубля_даёт_409(client, mo
         return None if missed["n"] == 1 else real(conn, file_id)
 
     monkeypatch.setattr(files_store, "_drive_known", first_read_misses)
-    second = client.post("/webapp/files/link", json={"url": url}, headers=auth)
+    second = client.post("/webapp/files/link",
+                         json={"url": url, "folder_id": folder_id}, headers=auth)
     assert missed["n"] >= 2, "вставка должна была перечитать строку"
     assert second.status_code == 409, second.text
     body = second.json()
@@ -283,6 +322,7 @@ def test_гонка_двух_регистраций_без_500(client) -> None:
     url = "https://drive.google.com/file/d/raceREAL01/view"
     auth = headers(client)
     owner = participant()
+    folder_id = _personal()
     rival = psycopg.connect(_test_dsn())
     answer: dict = {}
     try:
@@ -292,8 +332,9 @@ def test_гонка_двух_регистраций_без_500(client) -> None:
             " values (%s, %s, 'Гонка соединений', 'personal', 'human_drive', 'drive', %s)",
             (owner, "raceREAL01", url))
         thread = threading.Thread(
-            target=lambda: answer.update(r=client.post("/webapp/files/link", json={"url": url},
-                                                       headers=auth)),
+            target=lambda: answer.update(r=client.post(
+                "/webapp/files/link",
+                json={"url": url, "folder_id": folder_id}, headers=auth)),
             daemon=True)
         thread.start()
         time.sleep(0.5)                 # ручка успела дойти до вставки и встала на индексе

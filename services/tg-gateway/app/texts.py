@@ -157,7 +157,8 @@ CAP_TITLES = {
     "budget.import": "импорт бюджета", "schedule.read.all": "сводное расписание",
     "schedule.availability.self": "своя занятость", "schedule.slots": "подбор окон",
     "calendar.write": "события в календаре", "notes.write": "заметки",
-    "files.access": "файлы", "notify.send": "рассылки", "audit.view": "аудит",
+    "files.access": "файлы", "files.write": "запись в общие папки",
+    "notify.send": "рассылки", "audit.view": "аудит",
     "quota.manage": "лимиты AI", "system.health": "состояние сервисов",
     "howto.read": "справка",
 }
