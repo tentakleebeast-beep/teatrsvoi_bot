@@ -157,11 +157,26 @@ def test_на_свой_файл_доступ_не_запрашивают(client)
 
 
 def test_общий_файл_читают_все_без_гранта(client, owner_file) -> None:
-    """Общий файл — не личный: грант не нужен, но и «админ-доступ» не при чём (FR-K10)."""
+    """Общий файл — не личный: грант не нужен, но и «админ-доступ» не при чём (FR-K10).
+
+    «Общий» — это связь с активной общей папкой, а не колонка `file_object.scope`
+    (docs/development/205 §4.4, §8): файл в «Хозяйстве» читает организатор без гранта,
+    а труппе эта папка закрыта решением V-152 — 403 `file_forbidden`, а не 404.
+    """
     _owner, saved = owner_file
     with psycopg.connect(_test_dsn()) as conn:
+        folder_id = int(conn.execute(
+            "select id from folder where scope = 'shared' and path = 'Хозяйство'"
+            "   and deleted_at is null").fetchone()[0])
         conn.execute("update file_object set scope = 'shared' where id = %s", (saved["id"],))
-    stranger = _person(557009, "troupe")
-    meta = client.get(f"/files/{saved['id']}", headers=stranger)
+        conn.execute("insert into file_folder (file_id, folder_id) values (%s,%s)"
+                     " on conflict do nothing", (saved["id"], folder_id))
+    reader = _person(557009, "org")
+    meta = client.get(f"/files/{saved['id']}", headers=reader)
     assert meta.status_code == 200
     assert meta.json()["as_admin"] is False
+
+    troupe = _person(557010, "troupe")
+    closed = client.get(f"/files/{saved['id']}", headers=troupe)
+    assert closed.status_code == 403
+    assert closed.json()["code"] == "file_forbidden"
