@@ -63,6 +63,32 @@ _BODY_EVENTS_RECONCILE = """
   <button class="ui-btn ui-btn--block" id="more" type="button" hidden>Показать ещё</button>
 </section>
 
+<section class="ui-section" id="promote" hidden>
+  <div class="ui-section__head"><h2 class="ui-section__title">Перенос в боевой</h2></div>
+  <div class="ui-small ui-muted" id="p-null" hidden>Бот ещё не переносил события. Отчёт
+    появится после первого утреннего прогона.</div>
+  <div class="ui-alert" id="p-alert" hidden></div>
+  <div id="p-cards" hidden>
+    <div class="ui-card"><span class="ui-card__label">Перенесено ботом</span>
+      <span class="ui-amount" id="p-promoted">0</span>
+      <span class="ui-small ui-muted">в 08:00, без участия человека</span></div>
+    <div class="ui-card"><span class="ui-card__label">Ждёт человека</span>
+      <span class="ui-amount" id="p-waiting">0</span>
+      <span class="ui-small ui-muted">правили после создания — бот не трогает</span></div>
+    <div class="ui-card"><span class="ui-card__label">Не перенесено</span>
+      <span class="ui-amount" id="p-failed">0</span>
+      <span class="ui-small ui-muted" id="p-failed-note">организатор уведомлён</span></div>
+    <div class="ui-card"><span class="ui-card__label">Пропущено</span>
+      <span class="ui-amount" id="p-skipped">0</span>
+      <span class="ui-small ui-muted">прошло, отменено или черновика нет</span></div>
+    <div class="ui-card" id="p-missing-row" hidden>
+      <span class="ui-card__label">Удалено в боевом</span>
+      <span class="ui-amount" id="p-missing">0</span>
+      <span class="ui-small ui-muted">бот не восстанавливает</span></div>
+    <div class="ui-small ui-muted" id="p-as-of"></div>
+  </div>
+</section>
+
 <div class="ui-alert" id="error" hidden></div>
 """
 
@@ -181,6 +207,63 @@ _SCRIPT_EVENTS_RECONCILE = r"""<script>
       (report.untyped ? report.untyped.human : 0) + ")";
   }
 
+  function fmtDay(value) {
+    if (!value) { return ""; }
+    var date = new Date(value);
+    if (isNaN(date.getTime())) { return ""; }
+    return pad(date.getDate()) + "." + pad(date.getMonth() + 1) + "." + date.getFullYear();
+  }
+
+  function promoteAlert(text) {
+    var box = $("p-alert");
+    box.textContent = text || "";
+    box.hidden = !text;
+  }
+
+  function drawPromote(answer) {
+    var report = answer ? answer.report : null;
+    $("promote").hidden = false;
+    if (!report) {
+      $("p-null").hidden = false;
+      $("p-cards").hidden = true;
+      promoteAlert("");
+      return;
+    }
+    $("p-null").hidden = true;
+    $("p-cards").hidden = false;
+    var counts = report.counts || {};
+    var skipped = (counts.skipped_past || 0) + (counts.skipped_status || 0) +
+                  (counts.no_draft || 0);
+    $("p-promoted").textContent = String((counts.promoted || 0) + (counts.adopted || 0));
+    $("p-waiting").textContent = String(counts.waiting_human || 0);
+    $("p-failed").textContent = String(counts.failed || 0);
+    $("p-skipped").textContent = String(skipped);
+    var missing = counts.live_missing || 0;
+    $("p-missing-row").hidden = !missing;
+    $("p-missing").textContent = String(missing);
+    $("p-as-of").textContent = report.as_of ? "данные от " + fmtDay(report.as_of) : "";
+    var failed = (report.failed || [])[0];
+    if (failed && failed.text) {
+      $("p-failed-note").textContent = "организатор уведомлён: " + failed.text;
+    }
+    if (report.error === "no_access") {
+      promoteAlert("Нет доступа к боевому календарю: выдайте сервисному аккаунту право " +
+                   "«Редактор» в Google — пока доступа нет, бот ничего не переносит.");
+    } else if (report.ok === false) {
+      promoteAlert("Отчёт не собран: " + (report.error || "ошибка") +
+                   ". Событий ждёт переноса: " + (counts.waiting_human || 0) + ".");
+    } else {
+      promoteAlert("");
+    }
+  }
+
+  function loadPromote() {
+    return SVOI.api("/tools/google/promote").then(function (res) {
+      if (res.status === 403) { return; }
+      if (res.status === 200 && res.body && res.body.ok) { drawPromote(res.body); }
+    }, function () { /* отчёт не ответил: блок остаётся скрытым, экран не врёт */ });
+  }
+
   function drawEvents(answer, append) {
     var items = answer.items || [];
     var list = $("event-list");
@@ -279,6 +362,7 @@ _SCRIPT_EVENTS_RECONCILE = r"""<script>
                                  function () { /* nav не ответил: решает сервер */ });
     refreshFreshness();
     loadEvents(false);
+    loadPromote();
   });
 })();
 </script>"""

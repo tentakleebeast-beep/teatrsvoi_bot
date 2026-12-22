@@ -291,28 +291,33 @@ def test_без_строки_привязки_запись_остановлен�
 def test_список_объектов_записи_не_меняется_режимом(monkeypatch):
     """Дизайн D7: набор объектов записи одинаков в `transitional` и `target`.
 
-    Исключение — `calendar.live` (V-120 б): ключ объявлен всегда, но в переходном
-    режиме `allowed_for_write` возвращает `False`, и `resolve` отказывает
-    `write_target_mode_refused`. Самопроверка обязательна: без неё исключение из V-072
-    жило бы в реестре и не проверялось бы ничем.
+    Ключ `calendar.live` с автопереносом (V-145, `docs/development/206` §4) действует
+    в обоих режимах: перенос идёт и в переходном. Ограничение стоит на операции и метке
+    события (CU-1, `tests/unit/test_calendar_promote.py`), а не на режиме; самопроверка
+    «ключ чтения в пишущем вызове ловится» — ниже.
     """
     monkeypatch.setattr(core, "CALENDAR_ID_READ", "live-calendar")
     for mode in google_targets.MODES:
         monkeypatch.setattr(google_targets, "google_mode", lambda _conn=None, m=mode: m)
         for key in google_targets.WRITE_TARGETS:
-            if key == google_targets.LIVE_CALENDAR:
-                assert google_targets.allowed_for_write(key) is (mode == "target")
-            else:
-                assert google_targets.allowed_for_write(key)
+            assert google_targets.allowed_for_write(key), (mode, key)
+        assert google_targets.resolve("calendar.live") == "live-calendar", mode
         assert not google_targets.allowed_for_write("calendar.read")
 
 
-def test_самопроверка_ключ_боевого_календаря_закрыт_в_переходном(monkeypatch):
-    """`resolve("calendar.live")` в transitional обязан отказывать (V-120 б)."""
+def test_самопроверка_боевой_календарь_это_ключ_реестра_записи(monkeypatch):
+    """`resolve("calendar.live")` проходит в обоих режимах, `resolve("calendar.read")` — нет.
+
+    Ключ боевого календаря — ключ реестра записи, и его разрешение больше не зависит от
+    режима (V-145); ключ чтения в записи по-прежнему невозможен (`write_target_refused`).
+    """
+    from app.errors import ApiError
+
     monkeypatch.setattr(core, "CALENDAR_ID_READ", "live-calendar")
-    monkeypatch.setattr(google_targets, "google_mode",
-                        lambda _conn=None: google_targets.MODE_TRANSITIONAL)
+    for mode in google_targets.MODES:
+        monkeypatch.setattr(google_targets, "google_mode", lambda _conn=None, m=mode: m)
+        assert google_targets.resolve("calendar.live") == "live-calendar"
     with pytest.raises(ApiError) as caught:
-        google_targets.resolve("calendar.live")
+        google_targets.resolve("calendar.read")
     assert caught.value.status_code == 403
-    assert caught.value.code == "write_target_mode_refused"
+    assert caught.value.code == "write_target_refused"

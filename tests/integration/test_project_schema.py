@@ -26,10 +26,10 @@ def conn(test_db):
 
 def test_голова_учёта_это_075(test_db):
     """AC-01: цепочка alembic доходит до головы (075 — проекты, 076 — V-132, 077 — V-134,
-    078 — ролевой доступ к файлам E15)."""
+    078 — ролевой доступ к файлам E15, 079 — боевая копия события и перенос E17)."""
     with psycopg.connect(test_db, row_factory=dict_row) as connection:
         head = connection.execute("select version_num from alembic_version").fetchone()
-    assert head["version_num"] == "078_files_roles"
+    assert head["version_num"] == "079_event_promote"
 
 
 def test_типы_проекта_список_а_не_подстрока(conn):

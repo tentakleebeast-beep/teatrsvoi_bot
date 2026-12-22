@@ -138,3 +138,46 @@ def test_события_окна_листаются(app_page) -> None:
 
     assert page.locator("#shown").inner_text() == "показано 3"
     assert page.locator("#more").is_hidden(), "«Показать ещё» осталась без страниц"
+
+
+# --- блок «Перенос в боевой» (V-145…V-148, docs/development/206 §10.3) ---------
+
+NO_ACCESS = {"X-Svoi-Promote": "no_access"}
+NO_RUN = {"X-Svoi-Promote": "none"}
+
+
+def test_блок_переноса_показывает_перенесённых_и_ждущих(app_page) -> None:
+    """Счётчики блока — из отчёта: перенесено (promoted+adopted), ждёт, не перенесено."""
+    page = app_page("/webapp/events/reconcile")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_selector("#promote:not([hidden])", timeout=10_000)
+
+    assert page.locator("#p-promoted").inner_text() == "4", "promoted+adopted не сошлись"
+    assert page.locator("#p-waiting").inner_text() == "2"
+    assert page.locator("#p-failed").inner_text() == "1"
+    assert page.locator("#p-skipped").inner_text() == "2", "skipped_past+no_draft"
+    assert page.locator("#p-missing-row").is_hidden(), "нулевое «удалено» не показывается"
+    assert "у бота нет прав" in page.locator("#p-failed-note").inner_text()
+    assert "данные от" in page.locator("#p-as-of").inner_text()
+    assert page.svoi_errors == [], page.svoi_errors
+
+
+def test_без_доступа_к_боевому_экран_говорит_что_делать(app_page) -> None:
+    """`error: no_access` — плашка с действием владельца, а не пустые нули."""
+    page = app_page("/webapp/events/reconcile", headers=NO_ACCESS)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_selector("#p-alert:not([hidden])", timeout=10_000)
+
+    alert = page.locator("#p-alert").inner_text()
+    assert "Редактор" in alert, alert
+    assert "ничего не переносит" in alert, alert
+
+
+def test_до_первого_прогона_блок_говорит_что_отчёта_нет(app_page) -> None:
+    """`report: null` — словами, а не нулями: карточки чисел не рисуются."""
+    page = app_page("/webapp/events/reconcile", headers=NO_RUN)
+    page.wait_for_load_state("networkidle")
+    page.wait_for_selector("#p-null:not([hidden])", timeout=10_000)
+
+    assert page.locator("#p-cards").is_hidden(), "нули вместо «отчёта ещё нет»"
+    assert "ещё не переносил" in page.locator("#p-null").inner_text()

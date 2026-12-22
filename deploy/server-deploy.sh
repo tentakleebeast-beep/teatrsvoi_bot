@@ -426,7 +426,7 @@ cmd_units() {
                      svoi-feedback-triage.timer \
                      svoi-backup.timer \
                      svoi-conflicts.timer svoi-cold-rotate.timer \
-                     svoi-files-sweep.timer
+                     svoi-files-sweep.timer svoi-calendar-promote.timer
     info "таймеры включены"
   else
     # Пока живёт локальный контур (launchd), включённые таймеры дали бы двойные

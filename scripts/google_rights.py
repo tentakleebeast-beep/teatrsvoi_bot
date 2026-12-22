@@ -14,7 +14,9 @@
   чернового календаря пробное событие `insert` + `delete`, для боевого (`calendar.live`)
   — `accessRole` из `calendarList.get`: в боевой календарь пробное событие не вставляется
   никогда (V-120 б, `docs/development/190` I-7);
-* `calendar.live` в переходном режиме пропускается строкой отчёта: ключ там не действует;
+* `calendar.live` (боевой календарь) проверяется как **писатель в обоих режимах**: с
+  миграции на автоперенос (V-145, `docs/development/206` §11) бот пишет туда свои события,
+  и роль «Редактор» обязательна; пробной вставки нет — роль берётся из `accessRole`;
 
 * читатель/писатель таблицы — `files.get(fields="capabilities(canEdit,canModifyContent)")`
   (Drive считает возможности для того, кто спрашивает);
@@ -235,33 +237,9 @@ def _enough(role: str | None, required: str) -> bool:
     return role in WRITER_ROLES or role == WRITER_PROBE
 
 
-def _live_calendar_skip(conn=None) -> dict | None:
-    """`calendar.live` в переходном режиме не действует — строка отчёта, не расхождение.
-
-    Режим читается в уже открытом соединении (`conn` из `main`): иначе отчёт открывал бы
-    своё и упирался в закрытый пул.
-    """
-    key = google_targets.LIVE_CALENDAR
-    required = google_targets.target(key).required_role
-    try:
-        mode = google_targets.google_mode(conn)
-    except Exception as exc:  # noqa: BLE001 — исход отчёта
-        return {"key": key, "required": required, "role": None, "ok": False,
-                "warnings": [], "error": f"google.mode: {str(exc)[:100]}"}
-    if mode == google_targets.MODE_TARGET:
-        return None
-    return {"key": key, "required": required, "role": None, "ok": True,
-            "warnings": [f"ключ действует только в целевом режиме (google.mode={mode}) — "
-                         "пропущен"], "error": None}
-
-
 def _check(key: str, conn=None) -> dict:
     target = google_targets.target(key)
     required = target.required_role
-    if key == google_targets.LIVE_CALENDAR:
-        skipped = _live_calendar_skip(conn)
-        if skipped is not None:
-            return skipped
     try:
         object_id = google_targets.read_id(key) if key in google_targets.READ_SOURCES \
             else google_targets.resolve(key, conn=conn)
