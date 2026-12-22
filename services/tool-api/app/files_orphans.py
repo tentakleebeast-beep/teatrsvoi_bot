@@ -4,6 +4,11 @@
 не нажав «Подтвердить». Байты остаются в бакете навсегда: строки нет, квота их не видит,
 место занято. Здесь — счётчик (`scan`) и уборка (`sweep`) того, что старше 24 ч.
 
+Второй режим (`mode="purge"`, V-129 от 22.12.2026) чистит байты мягко удалённых файлов:
+объекты, чьи строки `file_object` помечены `deleted_at` старше 30 дней (FR-K21 обещает
+восстановление 30 дней — моложе не трогаем). Строка остаётся со своим `deleted_at`,
+объект из бакета исчезает; в аудите — отдельное действие `file.trash.purge`.
+
 Три правила, из которых следует всё остальное:
 
   * сирота — объект **в форме ключа presign**, без строки `file_object` и старше порога;
@@ -13,17 +18,23 @@
   * стоп-кран: больше 50 кандидатов **и** больше 10 % бакета — прогон отказывается удалять
     и пишет отказ в аудит. `--force` — ручное, осознанное действие человека.
 
+Алерт админу (V-130 от 22.12.2026): если прогон удалил больше `alert_bytes` (1 ГБ) или
+больше `alert_objects` (100) объектов, в очередь `notification` ставится сообщение
+действующим админам (`kind="files_sweep"`). Пороги приходят из настроек (`settings.py`,
+переменные `FILES_SWEEP_ALERT_BYTES` и `FILES_SWEEP_ALERT_OBJECTS`).
+
 Спецификация: `docs/development/197-fr-k4-orphan-sweep-spec.md`, дизайн — `docs/development/195`.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from psycopg.rows import tuple_row
 
@@ -34,6 +45,12 @@ ORPHAN_AGE_HOURS = 24          # порог «брошено»
 SWEEP_LIMIT = 500              # сколько объектов максимум удаляет один прогон
 REFUSE_ABSOLUTE = 50           # стоп-кран: не больше стольких кандидатов
 REFUSE_SHARE = 0.10            # ...или не больше такой доли объектов бакета
+TRASH_RETENTION_DAYS = 30      # FR-K21: корзина хранит байты 30 дней (V-129)
+MODE_ORPHANS = "orphans"       # брошенные загрузки без строки (FR-K4)
+MODE_PURGE = "purge"           # байты мягко удалённых файлов старше 30 дней (V-129)
+ALERT_BYTES = 1024 ** 3        # V-130: алерт, если прогон удалил больше 1 ГБ
+ALERT_OBJECTS = 100            # ...или больше 100 объектов
+ALERT_KIND = "files_sweep"     # вид записи `notification` для алерта уборки
 # Та же форма, что даёт `files_store.object_key`: `p<id>/<32 hex>` и расширение до 10 знаков.
 # Всё остальное в бакете — не наше: чужой ключ или след проверки хранилища.
 KEY_RE = re.compile(r"^p\d+/[0-9a-f]{32}(\.[A-Za-z0-9]{1,10})?$")
@@ -57,6 +74,7 @@ class Orphan:
     modified: datetime
     age_hours: float
     owner_id: int | None        # число из префикса p<id>; None — префикс не разобрался
+    deleted_at: datetime | None = None   # для режима purge — отметка корзины
 
 
 @dataclass
@@ -76,6 +94,7 @@ class ScanResult:
     keys_missing_cold: int
     elapsed_ms: int
     scanned_at: datetime
+    mode: str = MODE_ORPHANS
 
     @property
     def orphans_bytes(self) -> int:
@@ -117,12 +136,20 @@ class SweepResult:
     oldest_days: int | None
     scanned_at: datetime
     by_participant: dict[str, int]
+    mode: str = MODE_ORPHANS
+    alert_reason: str | None = None   # превышение порога V-130; None — молчим
+    alerted: bool = False             # запись в `notification` поставлена админам
 
 
 # ------------------------------------------------------------------ листинг и счётчик
 def _aware(moment: datetime) -> datetime:
     """S3 отдаёт tz-aware, но подставное хранилище в тестах может дать наивное — считаем UTC."""
     return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment
+
+
+def _check_mode(mode: str) -> None:
+    if mode not in (MODE_ORPHANS, MODE_PURGE):
+        raise ValueError(f"неизвестный режим уборки: {mode!r}")
 
 
 def listing(bucket: str | None = None, client=None) -> tuple[list[BucketObject], int]:
@@ -164,6 +191,21 @@ def _row_saves(rows: dict[str, list[tuple[str | None, datetime | None, datetime 
     return False
 
 
+def _trash_rows(rows: list[tuple[str, str | None, datetime | None, datetime | None]],
+                bucket: str) -> dict[str, datetime]:
+    """Ключ → `deleted_at` для строк в корзине этого бакета (или с пустым бакетом, §2.3)."""
+    trash: dict[str, datetime] = {}
+    for key, row_bucket, deleted_at, _cold_at in rows:
+        if deleted_at is None:
+            continue
+        if row_bucket is not None and row_bucket != bucket:
+            continue
+        current = trash.get(key)
+        if current is None or deleted_at < current:
+            trash[key] = deleted_at
+    return trash
+
+
 def _owner_of(key: str) -> int | None:
     match = _OWNER_RE.match(key)
     return int(match.group(1)) if match else None
@@ -180,8 +222,14 @@ def _age_bucket(age_hours: float) -> str:
 
 
 def scan(conn, *, hours: int = ORPHAN_AGE_HOURS, bucket: str | None = None,
-         client=None, now: datetime | None = None) -> ScanResult:
-    """Счётчик без удаления. Только чтение: ни замков, ни delete_object."""
+         client=None, now: datetime | None = None,
+         mode: str = MODE_ORPHANS, days: int = TRASH_RETENTION_DAYS) -> ScanResult:
+    """Счётчик без удаления. Только чтение: ни замков, ни delete_object.
+
+    `mode="orphans"` — брошенные загрузки без строки старше `hours`.
+    `mode="purge"` — байты строк в корзине, у которых `deleted_at` старше `days` дней.
+    """
+    _check_mode(mode)
     bucket = bucket or files_store.bucket_private()
     moment = _aware(now or datetime.now(UTC))
     objects, elapsed_ms = listing(bucket, client)
@@ -196,6 +244,9 @@ def scan(conn, *, hours: int = ORPHAN_AGE_HOURS, bucket: str | None = None,
     in_shape = 0
     outside_shape = 0
     unconfirmed: list[Orphan] = []
+    candidates: list[Orphan] = []
+    cutoff = moment - timedelta(days=days)
+    trash = _trash_rows(rows, bucket) if mode == MODE_PURGE else {}
     for item in objects:
         if not KEY_RE.match(item.key):
             outside_shape += 1
@@ -203,13 +254,26 @@ def scan(conn, *, hours: int = ORPHAN_AGE_HOURS, bucket: str | None = None,
         in_shape += 1
         age_hours = (moment - item.modified).total_seconds() / 3600
         ages[_age_bucket(age_hours)] += 1
+        if mode == MODE_PURGE:
+            deleted_at = trash.get(item.key)
+            if deleted_at is None or deleted_at > cutoff:
+                continue
+            candidates.append(Orphan(key=item.key, size=item.size, modified=item.modified,
+                                     age_hours=(moment - deleted_at).total_seconds() / 3600,
+                                     owner_id=_owner_of(item.key), deleted_at=deleted_at))
+            continue
         if _row_saves(by_key, item.key, bucket):
             continue
         unconfirmed.append(Orphan(key=item.key, size=item.size, modified=item.modified,
                                   age_hours=age_hours, owner_id=_owner_of(item.key)))
 
-    unconfirmed.sort(key=lambda item: item.modified)
-    orphans = [item for item in unconfirmed if item.age_hours >= hours]
+    if mode == MODE_PURGE:
+        candidates.sort(key=lambda item: item.deleted_at or item.modified)
+        orphans = candidates
+        unconfirmed = []
+    else:
+        unconfirmed.sort(key=lambda item: item.modified)
+        orphans = [item for item in unconfirmed if item.age_hours >= hours]
     missing = [row for row in rows if row[0] not in present]
     return ScanResult(
         bucket=bucket,
@@ -227,6 +291,7 @@ def scan(conn, *, hours: int = ORPHAN_AGE_HOURS, bucket: str | None = None,
         keys_missing_cold=sum(1 for row in missing if row[3] is not None),
         elapsed_ms=elapsed_ms,
         scanned_at=moment,
+        mode=mode,
     )
 
 
@@ -266,6 +331,33 @@ def _purge_one(conn, orphan: Orphan, bucket: str) -> str:
     return "deleted"
 
 
+def _purge_trash_one(conn, orphan: Orphan, bucket: str, cutoff: datetime) -> str:
+    """Один объект корзины в транзакции: строка должна остаться в корзине и быть старше срока.
+
+    `kept` — строку вернули из корзины (`deleted_at` снят) или удалили между листингом и
+    замком; байты человека не трогаем. Строка не удаляется: `deleted_at` остаётся следом.
+    """
+    with conn.transaction():
+        if not files_store.try_upload_lock(conn, orphan.key):
+            return "busy"
+        with conn.cursor(row_factory=tuple_row) as cur:
+            cur.execute("select deleted_at from file_object where object_key = %s"
+                        " and (bucket = %s or bucket is null)", (orphan.key, bucket))
+            rows = cur.fetchall()
+        expired = any(row[0] is not None and row[0] <= cutoff for row in rows)
+        if not expired:
+            return "kept"
+        try:
+            _delete_object(bucket, orphan.key)
+        except STORAGE_ERRORS as exc:
+            log.error("не удалось удалить из корзины %s: %s", orphan.key, exc)
+            return "failed"
+        log.info("удалены байты из корзины %s (%d байт, в корзине с %s)",
+                 orphan.key, orphan.size,
+                 orphan.deleted_at.strftime("%Y-%m-%d") if orphan.deleted_at else "?")
+    return "deleted"
+
+
 def _write_audit(conn, result: SweepResult, *, action: str) -> None:
     """Одна запись на прогон, своей транзакцией (§5.5)."""
     with conn.transaction():
@@ -279,13 +371,103 @@ def _write_audit(conn, result: SweepResult, *, action: str) -> None:
             source={"by": "scripts/files_orphans.py"})
 
 
+def _human_bytes(value: int) -> str:
+    """Байты в человекочитаемом виде: для текста алерта, без лишних знаков."""
+    for unit, size in (("ГБ", 1024 ** 3), ("МБ", 1024 ** 2), ("КБ", 1024)):
+        if abs(value) >= size:
+            return f"{value / size:.1f} {unit}"
+    return f"{value} Б"
+
+
+def _alert_reason(result: SweepResult, alert_bytes: int, alert_objects: int) -> str | None:
+    """Причина алерта V-130: что именно превышено; None — пороги не задеты."""
+    reasons = []
+    if result.bytes > alert_bytes:
+        reasons.append(f"байт {result.bytes} > {alert_bytes}")
+    if result.deleted > alert_objects:
+        reasons.append(f"объектов {result.deleted} > {alert_objects}")
+    return "; ".join(reasons) or None
+
+
+def _admin_ids(conn) -> list[int]:
+    """Действующие админы — те же, кому шлёт алерты сторож (`scripts/alerts.admin_ids`)."""
+    with conn.cursor(row_factory=tuple_row) as cur:
+        cur.execute("""
+            select p.id from participant p
+            where p.status = 'active' and p.tg_chat_id is not null
+              and (exists (select 1 from participant_role r
+                            where r.participant_id = p.id and r.role = 'admin'
+                              and r.revoked_at is null)
+                   or (p.role = 'admin' and not exists (
+                         select 1 from participant_role r
+                          where r.participant_id = p.id and r.role = 'admin'
+                            and r.revoked_at is not null)))""")
+        return [int(row[0]) for row in cur.fetchall()]
+
+
+def alert_text(result: SweepResult, reason: str, *, alert_bytes: int,
+               alert_objects: int, action: str) -> tuple[str, str]:
+    """Заголовок и тело алерта админу: что удалено, в каком режиме и где смотреть след."""
+    mode_label = ("брошенные загрузки (FR-K4)" if result.mode == MODE_ORPHANS
+                  else "корзина старше срока (FR-K21)")
+    title = "Уборка файлов удалила много"
+    body = "\n".join([
+        f"Режим: {mode_label}",
+        f"Бакет: {result.bucket}",
+        f"Удалено: {result.deleted} объектов, {_human_bytes(result.bytes)} ({result.bytes} байт)",
+        f"Порог: {alert_objects} объектов или {_human_bytes(alert_bytes)}",
+        f"Превышено: {reason}",
+        f"Аудит: {action}",
+    ])
+    return title, body
+
+
+def _notify_admins(conn, result: SweepResult, reason: str, *, action: str,
+                   alert_bytes: int, alert_objects: int) -> bool:
+    """Ставит алерт в очередь `notification` действующим админам (V-130).
+
+    Очередь, а не прямой вызов Bot API: тихие часы, лимит в час и повтор — общие
+    правила доставки (`scripts/send_notifications.py`). Ключ дедупликации — час и режим:
+    повторный прогон в тот же час не дублирует сообщение.
+    """
+    title, body = alert_text(result, reason, alert_bytes=alert_bytes,
+                             alert_objects=alert_objects, action=action)
+    payload = json.dumps({"title": title, "body": body, "mode": result.mode,
+                          "deleted": result.deleted, "bytes": result.bytes,
+                          "reason": reason}, ensure_ascii=False)
+    key = f"{ALERT_KIND}:{result.mode}:{result.scanned_at.strftime('%Y%m%d%H')}"
+    queued = 0
+    with conn.transaction():
+        for participant_id in _admin_ids(conn):
+            with conn.cursor(row_factory=tuple_row) as cur:
+                cur.execute(
+                    "insert into notification (recipient_id, kind, payload, dedupe_key,"
+                    " scheduled_at) values (%s, %s, %s, %s, now())"
+                    " on conflict (dedupe_key, recipient_id) do nothing returning id",
+                    (participant_id, ALERT_KIND, payload, key))
+                if cur.fetchone() is not None:
+                    queued += 1
+    if queued:
+        log.info("алерт админу поставлен в очередь: %d адм., причина: %s", queued, reason)
+    return queued > 0
+
+
 def sweep(conn, *, hours: int = ORPHAN_AGE_HOURS, limit: int = SWEEP_LIMIT,
           force: bool = False, bucket: str | None = None,
-          now: datetime | None = None) -> SweepResult:
-    """Один прогон уборки. `conn` — соединение в autocommit=True: транзакция на объект (§3)."""
+          now: datetime | None = None, mode: str = MODE_ORPHANS,
+          days: int = TRASH_RETENTION_DAYS,
+          alert_bytes: int = ALERT_BYTES, alert_objects: int = ALERT_OBJECTS) -> SweepResult:
+    """Один прогон уборки. `conn` — соединение в autocommit=True: транзакция на объект (§3).
+
+    `mode="orphans"` — FR-K4, `mode="purge"` — V-129 (байты корзины старше `days` дней).
+    Стоп-кран и `force` общие для обоих режимов; аудит и алерт у каждого режима свои.
+    """
+    _check_mode(mode)
     if not getattr(conn, "autocommit", False):
         raise RuntimeError("sweep требует соединение autocommit=True: транзакция на объект")
-    found = scan(conn, hours=hours, bucket=bucket, now=now)
+    moment = _aware(now or datetime.now(UTC))
+    cutoff = moment - timedelta(days=days)
+    found = scan(conn, hours=hours, bucket=bucket, now=moment, mode=mode, days=days)
     oldest = found.oldest
     result = SweepResult(
         bucket=found.bucket,
@@ -302,22 +484,30 @@ def sweep(conn, *, hours: int = ORPHAN_AGE_HOURS, limit: int = SWEEP_LIMIT,
         oldest_days=int(oldest.age_hours // 24) if oldest is not None else None,
         scanned_at=found.scanned_at,
         by_participant={},
+        mode=mode,
     )
     if not found.orphans:                        # тихий прогон не пишет ничего
         return result
 
+    if mode == MODE_PURGE:
+        action, action_refused = "file.trash.purge", "file.trash.purge_refused"
+    else:
+        action, action_refused = "file.orphan.sweep", "file.orphan.sweep_refused"
     refused = _refused(result.candidates, result.scanned)
     if refused and not force:
         result.refused = True
         log.warning("свип остановлен: кандидатов %d из %d (%.1f %%), порог %d объектов "
                     "или %d %% — нужен --force", result.candidates, result.scanned,
                     found.share * 100, REFUSE_ABSOLUTE, int(REFUSE_SHARE * 100))
-        _write_audit(conn, result, action="file.orphan.sweep_refused")
+        _write_audit(conn, result, action=action_refused)
         return result
 
     by_participant: Counter[str] = Counter()
     for orphan in found.orphans[:limit]:         # уже от старых к новым
-        outcome = _purge_one(conn, orphan, found.bucket)
+        if mode == MODE_PURGE:
+            outcome = _purge_trash_one(conn, orphan, found.bucket, cutoff)
+        else:
+            outcome = _purge_one(conn, orphan, found.bucket)
         if outcome == "deleted":
             result.deleted += 1
             result.bytes += orphan.size
@@ -331,9 +521,14 @@ def sweep(conn, *, hours: int = ORPHAN_AGE_HOURS, limit: int = SWEEP_LIMIT,
             result.errors += 1
     result.by_participant = dict(by_participant)
     if result.deleted:
-        log.info("свип: проверено %d, кандидатов %d, удалено %d (%d байт), пропущено "
-                 "занятых %d, оставлено %d, ошибок %d", result.scanned, result.candidates,
-                 result.deleted, result.bytes, result.skipped_busy, result.kept,
-                 result.errors)
-        _write_audit(conn, result, action="file.orphan.sweep")
+        log.info("свип (%s): проверено %d, кандидатов %d, удалено %d (%d байт), пропущено "
+                 "занятых %d, оставлено %d, ошибок %d", mode, result.scanned,
+                 result.candidates, result.deleted, result.bytes, result.skipped_busy,
+                 result.kept, result.errors)
+        _write_audit(conn, result, action=action)
+        result.alert_reason = _alert_reason(result, alert_bytes, alert_objects)
+        if result.alert_reason:
+            result.alerted = _notify_admins(
+                conn, result, result.alert_reason, action=action,
+                alert_bytes=alert_bytes, alert_objects=alert_objects)
     return result
