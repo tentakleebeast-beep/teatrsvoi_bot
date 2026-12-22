@@ -57,6 +57,9 @@
 | `event_assigned` | назначение события | участники | `event:<id>:assigned` |
 | `event_cancelled` | отмена события | участники и организатор | `event:<id>:cancelled` |
 | `event_moved` | перенос события | участники и организатор | `event:<id>:moved:<новое время>` |
+| `event_promote_failed` | автоперенос черновика в боевой календарь не удался (V-148, docs/development/206 §9) | организатор события; нет организатора — администраторы | `event:<id>:promote_failed:<код>` |
+| `event_promote_no_access` | у бота нет роли «Редактор» на боевом календаре: прогон 08:00 ничего не переносит | организаторы ждущих событий и администраторы, одно сообщение в сутки | `promote:no_access:<YYYY-MM-DD>` |
+| `event_live_missing` | событие удалили в боевом календаре после переноса; бот его не восстанавливает | организатор события | `event:<id>:live_missing` |
 | `feedback_digest` | открытые обращения, дайджест раз в день в 11:00 | админ (`feedback.triage`) | `feedback-digest:<YYYY-MM-DD>` |
 | `feedback_status` | разбор обращения | автор | `feedback:<id>:<status>` |
 | `dues` | остаток по взносам | должник | `dues:<chat>:<YYYY-MM>` |

@@ -460,16 +460,15 @@ def scan(conn, *, read_service, draft_service, time_from: datetime, time_to: dat
 
 
 def _clean_draft(conn, draft_service, plan: dict, item: dict) -> None:
-    """Удалить **черновик** после переноса человеком. Боевое событие не трогаем."""
-    draft_id = google_targets.resolve("calendar.draft")
+    """Удалить **черновик** после переноса человеком. Боевое событие не трогаем.
+
+    Само удаление живёт в `calendar_promote.drop_draft`: перенос ботом (206 §7.3)
+    и сверка чистят черновик одной реализацией, а не двумя похожими.
+    """
+    from app import calendar_promote  # импорт внутри: модуль переноса знает про сверку
+
     draft_event_id = plan.get("gcal_event_id")
-    deleted = False
-    try:
-        draft_service.events().delete(calendarId=draft_id, eventId=draft_event_id).execute()
-        deleted = True
-    except GOOGLE_API_ERRORS:
-        # черновика уже нет (человек удалил при переносе) — это ожидаемый исход
-        deleted = False
+    deleted = calendar_promote.drop_draft(draft_service, plan, item)
     conn.execute("update event_plan set gcal_event_id = null, gcal_calendar_id = %s "
                  "where id = %s", (LIVE_MARK, plan.get("id")))
     # actor_type «google» в схеме нет (001_schema.sql:355) — сверка пишет как система.

@@ -3086,6 +3086,41 @@ def google_freshness_stand(request: Request):
     return JSONResponse({"ok": True, "sources": [entry], "stale": stale or error})
 
 
+@app.get("/tools/google/promote")
+def google_promote_stand(request: Request):
+    """Отчёт автопереноса: форма та же, что у настоящего сервера (206 §10.2)."""
+    denied = _guard(request)
+    if denied is not None:
+        return denied
+    if (request.headers.get(ROLE_HEADER) or "").strip().lower() in NO_SCHEDULE_READ_ROLES:
+        return JSONResponse({"code": "capability_required",
+                             "detail": "Календарь закрыт: нет права на расписание."},
+                            status_code=403)
+    variant = (request.headers.get("x-svoi-promote") or "").strip().lower()
+    if variant == "none":
+        return JSONResponse({"ok": True, "report": None})
+    counts = {"promoted": 0, "adopted": 0, "waiting_human": 0, "failed": 0,
+              "live_missing": 0, "skipped_past": 0, "skipped_status": 0, "no_draft": 0}
+    report = {"ok": True, "error": None, "started_at": "2026-11-23T08:00:03+04:00",
+              "as_of": "2026-11-23T08:00:41+04:00", "dry_run": False,
+              "counts": counts, "promoted": [], "adopted": [], "waiting_human": [],
+              "failed": [], "live_missing": [], "skipped_past": [],
+              "skipped_status": [], "no_draft": []}
+    if variant == "no_access":
+        counts["waiting_human"] = 2
+        report["error"] = "no_access"
+    elif variant == "broken":
+        report["ok"] = False
+        report["error"] = "calendar_unavailable"
+        counts["waiting_human"] = 2
+    else:
+        counts.update({"promoted": 3, "adopted": 1, "waiting_human": 2, "failed": 1,
+                       "skipped_past": 1, "no_draft": 1})
+        report["failed"] = [{"plan_id": 417, "title": "Показ", "code": "forbidden",
+                             "text": "у бота нет прав на боевой календарь"}]
+    return JSONResponse({"ok": True, "report": report})
+
+
 @app.post("/tools/google/refresh")
 async def google_refresh_stand(request: Request):
     denied = _guard(request)

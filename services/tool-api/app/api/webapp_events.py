@@ -141,6 +141,18 @@ def _clean(value) -> str | None:
     return text or None
 
 
+def _plan_field(plan, key: str):
+    """Поле строки `event_plan` по имени; нет колонки в строке — `None`.
+
+    Строка приходит словарём из настоящего соединения и может прийти кортежем или
+    урезанным словарём в тестах: отсутствие поля не должно ронять карточку.
+    """
+    try:
+        return plan[key]
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
 def _plan_of(conn, event: dict) -> dict | None:
     """Строка `event_plan` по маркеру `svoi_event_id` (186 §5.1)."""
     raw = str(_private(event).get(PROP_EVENT_ID) or "").strip()
@@ -148,7 +160,8 @@ def _plan_of(conn, event: dict) -> dict | None:
         return None
     return conn.execute(
         "select id, title, kind, status, starts_at, ends_at, location, created_by, "
-        "discipline_id, participant_ids, gcal_event_id from event_plan where id = %s",
+        "discipline_id, participant_ids, gcal_event_id, gcal_live_event_id "
+        "from event_plan where id = %s",
         (int(raw),)).fetchone()
 
 
@@ -227,8 +240,12 @@ def webapp_event_card(calendar: str | None = None, event_id: str | None = None,
 
     cancelled = str(event.get("status") or "") == "cancelled"
     has_marker = str(private.get(PROP_EVENT_ID) or "").strip().isdigit()
+    # Боевая копия события бота: после автопереноса (V-145) черновика нет, а править
+    # боевое событие из бота нельзя до отдельной карты (V-146 «б») — карточка говорит
+    # причину `live_calendar`, как и для любого события боевого календаря.
+    live_copy = plan is not None and bool(_clean(_plan_field(plan, "gcal_live_event_id")))
     editable, reason = _editable(has_marker, plan_status, plan_created_by, calendar,
-                                 cancelled, can_change)
+                                 cancelled, can_change, live_copy)
     # Своё время видит и актёр без записи; чужое — только с `schedule.write` (V-134).
     shared, mine = events_api._split_participation(participation, viewer.get("caps"),
                                                    viewer.get("id"))
@@ -261,12 +278,14 @@ def webapp_event_card(calendar: str | None = None, event_id: str | None = None,
 
 
 def _editable(has_marker: bool, plan_status: str | None, plan_created_by: int | None,
-              calendar: str, cancelled: bool, can_change: bool) -> tuple[bool, str | None]:
+              calendar: str, cancelled: bool, can_change: bool,
+              live_copy: bool = False) -> tuple[bool, str | None]:
     """Правило §3.3 в одном месте: первая подходящая причина отказа и есть ответ.
 
     `can_change` — уже посчитанный ответ `events._can_change` (создатель,
     администратор или педагог своего тренинга); здесь остаются только причины,
-    которые от права не зависят и проверяются раньше него.
+    которые от права не зависят и проверяются раньше него. `live_copy` — у плана есть
+    боевая копия (`gcal_live_event_id`): событие уже в боевом, путь правки — Google.
     """
     if cancelled:
         return False, "cancelled"
@@ -274,7 +293,7 @@ def _editable(has_marker: bool, plan_status: str | None, plan_created_by: int | 
         # людское событие: причина одна и та же в любом календаре — его создали в Google
         # (AC-5), поэтому проверка стоит до «боевой календарь».
         return False, "human_event"
-    if calendar == "read":
+    if calendar == "read" or live_copy:
         return False, "live_calendar"
     if plan_status is None or plan_created_by is None:
         return False, "plan_missing"       # маркер бота есть, строки в расписании нет

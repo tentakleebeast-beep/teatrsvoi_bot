@@ -1,0 +1,10 @@
+[Unit]
+Description=SVOI promotes untouched calendar drafts, every day at 08:00 Samara
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 Europe/Samara
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

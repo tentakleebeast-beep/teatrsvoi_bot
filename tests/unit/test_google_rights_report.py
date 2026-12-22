@@ -246,17 +246,47 @@ def test_боевой_календарь_читателю_не_хватает_п
     assert "events.insert" not in calls
 
 
-def test_боевой_календарь_в_переходном_режиме_пропускается(monkeypatch):
-    """Ключ `calendar.live` действует только в `target`: в переходном — строка отчёта."""
+def test_боевой_календарь_в_переходном_режиме_тоже_требует_редактора(monkeypatch):
+    """V-145: перенос идёт и в переходном режиме — ключ там тоже проверяется как writer.
+
+    Прежний пропуск строки снят: бот пишет свои события в боевой календарь каждый день,
+    и «роли нет» обязано быть расхождением, а не тишиной. Пробной вставки по-прежнему нет.
+    """
     calls: list[str] = []
+    calendar = FakeCalendar(calls, acl=FakeAcl(calls, exc=FakeHttpError(403)),
+                            calendar_list=FakeCalendarList(calls, access_role="writer"))
+    monkeypatch.setattr(core, "CALENDAR_ID_READ", "cal-live")
+    monkeypatch.setattr(core, "_calendar", lambda: calendar)
+    monkeypatch.setattr(core, "_calendar_write", lambda: calendar)
+    monkeypatch.setattr(rights, "_service_account_email", lambda: "sa@example.com")
     monkeypatch.setattr(google_targets, "google_mode",
                         lambda _conn=None: google_targets.MODE_TRANSITIONAL)
 
     row = rights._check("calendar.live")
 
     assert row["ok"] is True, row
-    assert any("только в целевом режиме" in warning for warning in row["warnings"]), row
-    assert calls == [], "в переходном режиме отчёт ходил в Google"
+    assert row["role"] == "writer"
+    assert calls == ["acl.list", "calendarList.get"], calls
+    assert "events.insert" not in calls
+
+
+def test_боевой_календарь_без_редактора_красный_в_любом_режиме(monkeypatch):
+    """Нет роли «Редактор» — `ok: false` и код выхода 1, без пропуска по режиму."""
+    calls: list[str] = []
+    calendar = FakeCalendar(calls, acl=FakeAcl(calls, exc=FakeHttpError(403)),
+                            calendar_list=FakeCalendarList(calls, access_role="reader"))
+    monkeypatch.setattr(core, "CALENDAR_ID_READ", "cal-live")
+    monkeypatch.setattr(core, "_calendar", lambda: calendar)
+    monkeypatch.setattr(core, "_calendar_write", lambda: calendar)
+    monkeypatch.setattr(rights, "_service_account_email", lambda: "sa@example.com")
+    monkeypatch.setattr(google_targets, "google_mode",
+                        lambda _conn=None: google_targets.MODE_TRANSITIONAL)
+
+    row = rights._check("calendar.live")
+
+    assert row["ok"] is False, row
+    assert row["required"] == google_targets.ROLE_WRITER
+    assert "events.insert" not in calls, "в боевой календарь ходили пробой"
 
 
 class FakeFiles:
@@ -387,8 +417,9 @@ def test_точка_входа_открывает_пул_и_исполняетс
 
     Проверка исполняет точку входа (`main(["--json"])`), а не `_check`: прежний тест
     подменял `google_mode`, поэтому закрытый пул и «the pool is not open yet» в живом
-    запуске не видел ни один прогон. В переходном режиме строка `calendar.live` —
-    пропуск с предупреждением, отчёт зелёный, пишущей пробы нет.
+    запуске не видел ни один прогон. В переходном режиме строка `calendar.live` теперь
+    проверяется как писатель (V-145, `docs/development/206` §11): роль берётся из
+    `accessRole`, пишущей пробы нет, отчёт зелёный.
     """
     pool = FakePool(google_targets.MODE_TRANSITIONAL)
     monkeypatch.setattr(core, "pool", pool)
@@ -405,8 +436,8 @@ def test_точка_входа_открывает_пул_и_исполняетс
     assert pool.closed is True, "пул остался открытым после отчёта"
     rows = {row["key"]: row for row in json.loads(out)}
     live = rows[google_targets.LIVE_CALENDAR]
-    assert live["ok"] is True and live["role"] is None, live
-    assert any("только в целевом режиме" in warning for warning in live["warnings"]), live
+    assert live["ok"] is True and live["role"] == "writer", live
+    assert live["required"] == google_targets.ROLE_WRITER, live
     assert "cal-live" not in events.inserted_calendars, "в боевой календарь ходили пробой"
 
 

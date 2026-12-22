@@ -1,0 +1,15 @@
+[Unit]
+Description=SVOI promote of calendar drafts into the live calendar
+Documentation=file:///opt/svoi/docs/infrastructure/35-deploy-runbook.md
+After=network.target svoi-tool-api.service postgresql.service
+
+[Service]
+Type=oneshot
+User=svoi
+Group=svoi
+WorkingDirectory=/opt/svoi
+EnvironmentFile=/opt/svoi/.env
+ExecStart=/opt/svoi/.venv/bin/python scripts/promote_drafts.py --apply
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true

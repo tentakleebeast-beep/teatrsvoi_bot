@@ -70,6 +70,10 @@ REQUIRED = [
     # t_4aa28fe9: конфликт поллеров виден только в логе — сторож обязателен.
     "svoi-conflicts.service",
     "svoi-conflicts.timer",
+    # V-145: без таймера автопереноса события копятся в черновике и ждут человека
+    # (docs/development/206 §7.3).
+    "svoi-calendar-promote.service",
+    "svoi-calendar-promote.timer",
 ]
 
 

@@ -10,6 +10,9 @@
   `mode_backup_required`), успех пишет аудит `google.mode.set`;
 * `GET /tools/google/freshness` — по каждому источнику `as_of`, `last_edit_time`,
   `stale`, `error`. Прошлый снимок никогда не выдаётся за свежий;
+* `GET /tools/google/promote` — отчёт автопереноса черновика в боевой календарь
+  (V-145, `docs/development/206` §10.2): `report: null`, пока прогона не было. Записи
+  в этом маршруте нет вовсе — перенос делает суточное задание;`
 * `POST /tools/google/refresh` — перечитать перечисленные источники и вернуть
   расхождения. По умолчанию чистит черновик после переноса человеком (§5.3); с
   `dry_run=true` не пишет ничего — ни в Google, ни в базу (190 §10.1).
@@ -29,7 +32,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field
 
-from .. import calendar_sync, core, google_targets, sheet_binding
+from .. import calendar_promote, calendar_sync, core, google_targets, sheet_binding
 from ..errors import ApiError
 from ..external import GOOGLE_API_ERRORS
 
@@ -81,6 +84,19 @@ def google_freshness(who: dict = Depends(core.require("schedule.read.all"))) -> 
         sources = calendar_sync.freshness(conn)
     return {"ok": True, "sources": sources,
             "stale": any(item["stale"] for item in sources)}
+
+
+@router.get("/tools/google/promote")
+def google_promote(who: dict = Depends(core.require("schedule.read.all"))) -> dict:
+    """Отчёт автопереноса черновика в боевой календарь (206 §10.2).
+
+    Право чтения расписания, потому что отчёт — чтение: записи в этом маршруте нет,
+    перенос делает суточное задание 08:00 (`scripts/promote_drafts.py --apply`).
+    `report: null` — прогона ещё не было: экран говорит словами, а не показывает нули.
+    """
+    with core.pool.connection() as conn:
+        report = calendar_promote.read_report(conn)
+    return {"ok": True, "report": report}
 
 
 @router.post("/tools/google/refresh")

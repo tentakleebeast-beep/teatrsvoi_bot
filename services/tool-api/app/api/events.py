@@ -962,6 +962,33 @@ def _delete_calendar_event(gcal_id: str) -> tuple[bool, str | None]:
 
 
 
+def _live_marker(plan) -> str | None:
+    """Id боевой копии события бота (`event_plan.gcal_live_event_id`), если она есть.
+
+    Строка может прийти и словарём, и кортежем (тесты); отсутствие колонки в старом
+    ответе — это «боевой копии нет», а не падение.
+    """
+    try:
+        value = plan["gcal_live_event_id"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    return str(value or "").strip() or None
+
+
+def _refuse_live_calendar(plan) -> None:
+    """409 `live_calendar`: событие уже в боевом — перенос и отмена из бота не работают.
+
+    После автопереноса (V-145, `docs/development/206` §12) `gcal_event_id` пуст, и без
+    этого отказа `events_move`/`events_cancel` молча меняли бы только базу: событие в
+    боевом осталось бы на старом времени или живым — тихая ложь. Правка и отмена своих
+    событий в боевом — отдельная карта (V-146 «б»).
+    """
+    if _live_marker(plan):
+        raise ApiError(status.HTTP_409_CONFLICT,
+                       "Событие уже в боевом календаре — правьте в Google",
+                       code="live_calendar")
+
+
 @router.post("/tools/events/cancel")
 def events_cancel(body: EventCancelIn,
                   who: dict = Depends(core.require("schedule.write"))) -> dict:
@@ -979,6 +1006,8 @@ def events_cancel(body: EventCancelIn,
 
         if not _can_change(conn, plan, who):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not_your_event")
+
+        _refuse_live_calendar(plan)
 
         if plan["status"] == "cancelled":
             return {"ok": True, "event_id": plan["id"], "already_cancelled": True,
@@ -1071,6 +1100,8 @@ def events_move(body: EventMoveIn,
 
         if not _can_change(conn, plan, who):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "not_your_event")
+
+        _refuse_live_calendar(plan)
         if plan["status"] == "cancelled":
             raise HTTPException(status.HTTP_409_CONFLICT, "event_cancelled")
 
