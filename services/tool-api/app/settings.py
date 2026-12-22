@@ -30,6 +30,9 @@ DEFAULT_DATABASE_URL = "postgresql://svoi:svoi_dev_password@127.0.0.1:5433/svoi"
 DEFAULT_GOOGLE_SA_JSON = "secrets/google-sa.json"
 DEFAULT_INVITE_TTL_DAYS = 7
 DEFAULT_ZIP_MAX_BYTES = 100 * 1024 * 1024   # потолок архива папки (FR-M6, аудит ponytail)
+# V-130 (22.12.2026): алерт админу, когда прогон уборки удалил больше стольких байт или объектов.
+DEFAULT_FILES_SWEEP_ALERT_BYTES = 1024 ** 3
+DEFAULT_FILES_SWEEP_ALERT_OBJECTS = 100
 
 # Общий лист людей «Расписание студийцы» (Э5, docs/development/149 §2.1): источник, из которого
 # человек загружает свою колонку. Адрес задан явно, а не «первым листом», и не переиспользует
@@ -68,6 +71,8 @@ class Settings(BaseSettings):
     calendar_id_venue: str = ""
     calendar_id_draft: str = ""
     zip_max_bytes: int = DEFAULT_ZIP_MAX_BYTES
+    files_sweep_alert_bytes: int = DEFAULT_FILES_SWEEP_ALERT_BYTES
+    files_sweep_alert_objects: int = DEFAULT_FILES_SWEEP_ALERT_OBJECTS
 
     def __post_init__(self) -> None:
         # Прод без сервисного токена не запускается: раньше это же правило стояло
@@ -125,4 +130,8 @@ class Settings(BaseSettings):
             calendar_id_venue=env_str(src, "CALENDAR_ID_VENUE"),
             calendar_id_draft=env_str(src, "CALENDAR_ID_DRAFT"),
             zip_max_bytes=env_int(src, "ZIP_MAX_BYTES", DEFAULT_ZIP_MAX_BYTES),
+            files_sweep_alert_bytes=env_int(
+                src, "FILES_SWEEP_ALERT_BYTES", DEFAULT_FILES_SWEEP_ALERT_BYTES),
+            files_sweep_alert_objects=env_int(
+                src, "FILES_SWEEP_ALERT_OBJECTS", DEFAULT_FILES_SWEEP_ALERT_OBJECTS),
         )

@@ -88,6 +88,7 @@ def fake(monkeypatch):
 def _cleanup(dsn: str) -> None:
     with psycopg.connect(dsn, autocommit=True) as connection:
         connection.execute("delete from file_object where object_key like 'p9%'")
+        connection.execute("delete from notification where kind = 'files_sweep'")
 
 
 def _row(conn, key: str, *, bucket: str | None = BUCKET, participant_id: int | None = None,
@@ -115,6 +116,29 @@ def _last_audit_id(conn) -> int:
     """База теста общая на сессию: свои записи аудита считаем от этого номера."""
     return int(conn.execute("select coalesce(max(id), 0) as last from audit_event")
                .fetchone()["last"])
+
+
+def _admin(conn, chat_id: int = 900099) -> int:
+    """Действующий админ для алерта V-130 (участник с ролью admin)."""
+    person = _person(conn, chat_id)
+    conn.execute(
+        "insert into participant_role (participant_id, role) values (%s, 'admin')"
+        " on conflict do nothing", (person,))
+    return person
+
+
+def _files_sweep_notifications(conn) -> list[dict]:
+    rows = conn.execute(
+        "select recipient_id, kind, payload, dedupe_key from notification"
+        " where kind = 'files_sweep' order by id").fetchall()
+    return [dict(row) for row in rows]
+
+
+def _deleted_at(conn, key: str) -> datetime | None:
+    row = conn.execute(
+        "select deleted_at from file_object where object_key = %s", (key,)).fetchone()
+    assert row is not None, "строка file_object не должна исчезать"
+    return row["deleted_at"]
 
 
 def _audit(conn, action: str, since: int = 0) -> list[dict]:
@@ -355,3 +379,162 @@ def test_занятый_ключ_пропускается(conn, fake) -> None:
     assert result.skipped_busy == 1
     assert result.deleted == 0
     assert key in fake.objects
+
+
+# ------------------------------------------------------------------ V-129: корзина 30 дней
+def test_корзина_29_дней_не_тронута(conn, fake) -> None:
+    """FR-K21 обещает восстановление 30 дней: мягко удалённый 29 дней назад цел."""
+    from app import files_orphans
+
+    key = fake.add(_key(), age_hours=29 * 24)
+    _row(conn, key, deleted_at=_now() - timedelta(days=29))
+    since = _last_audit_id(conn)
+
+    result = files_orphans.sweep(conn, mode="purge")
+
+    assert result.candidates == 0
+    assert result.deleted == 0
+    assert fake.deleted == []
+    assert key in fake.objects
+    assert _audit(conn, "file.trash.purge", since) == []
+    assert _audit(conn, "file.orphan.sweep", since) == []
+
+
+def test_корзина_31_день_удалена(conn, fake) -> None:
+    """Старше 30 дней: байты уходят, строка с `deleted_at` остаётся, аудит — `purge`."""
+    from app import files_orphans
+
+    key = fake.add(_key(), age_hours=31 * 24)
+    deleted_at = _now() - timedelta(days=31)
+    _row(conn, key, deleted_at=deleted_at)
+    since = _last_audit_id(conn)
+
+    result = files_orphans.sweep(conn, mode="purge")
+
+    assert result.deleted == 1
+    assert result.bytes == 100
+    assert fake.deleted == [key]
+    assert key not in fake.objects
+    assert _deleted_at(conn, key) == deleted_at
+    purge = _audit(conn, "file.trash.purge", since)
+    assert len(purge) == 1
+    assert purge[0]["after"]["deleted"] == 1
+    assert _audit(conn, "file.orphan.sweep", since) == []
+
+
+def test_живой_файл_в_purge_не_тронут(conn, fake) -> None:
+    """Режим корзины трогает только `deleted_at is not null`."""
+    from app import files_orphans
+
+    key = fake.add(_key(), age_hours=72)
+    _row(conn, key)                                  # deleted_at is null
+
+    result = files_orphans.sweep(conn, mode="purge")
+
+    assert result.candidates == 0
+    assert result.deleted == 0
+    assert key in fake.objects
+
+
+def test_purge_стоп_кран_и_force(conn, fake) -> None:
+    """Стоп-кран работает и в режиме корзины; `--force` — единственный обход."""
+    from app import files_orphans
+
+    for _ in range(60):
+        key = fake.add(_key(), age_hours=31 * 24)
+        _row(conn, key, deleted_at=_now() - timedelta(days=31))
+    since = _last_audit_id(conn)
+
+    refused = files_orphans.sweep(conn, mode="purge")
+
+    assert refused.refused is True
+    assert refused.deleted == 0
+    assert fake.deleted == []
+    refused_audit = _audit(conn, "file.trash.purge_refused", since)
+    assert len(refused_audit) == 1
+    assert _audit(conn, "file.orphan.sweep_refused", since) == []
+
+    after_refuse = _last_audit_id(conn)
+    result = files_orphans.sweep(conn, mode="purge", force=True)
+
+    assert result.forced is True
+    assert result.deleted == 60
+    assert len(fake.deleted) == 60
+    written = _audit(conn, "file.trash.purge", after_refuse)
+    assert len(written) == 1
+    assert written[0]["after"]["deleted"] == 60
+    assert written[0]["after"]["forced"] is True
+
+
+# ------------------------------------------------------------------ V-130: алерт админу
+def test_алерт_при_превышении_порога_объектов(conn, fake) -> None:
+    """Уборка удалила больше порога объектов — админу поставлено уведомление."""
+    from app import files_orphans
+
+    admin = _admin(conn)
+    for _ in range(3):
+        key = fake.add(_key(), age_hours=31 * 24)
+        _row(conn, key, deleted_at=_now() - timedelta(days=31))
+
+    result = files_orphans.sweep(conn, mode="purge", alert_objects=2, alert_bytes=10 ** 12)
+
+    assert result.deleted == 3
+    assert result.alert_reason is not None
+    assert result.alerted is True
+    rows = _files_sweep_notifications(conn)
+    assert len(rows) == 1
+    assert rows[0]["recipient_id"] == admin
+    payload = rows[0]["payload"]
+    assert payload["deleted"] == 3
+    assert payload["mode"] == "purge"
+    assert payload["title"] and payload["body"]
+    assert "file.trash.purge" in payload["body"]
+
+
+def test_алерт_по_байтам_в_режиме_сирот(conn, fake) -> None:
+    """Второй порог — байты; алерт общий для обоих режимов уборки."""
+    from app import files_orphans
+
+    admin = _admin(conn)
+    fake.add(_key(), size=200, age_hours=48)
+
+    result = files_orphans.sweep(conn, hours=24, alert_bytes=100, alert_objects=100)
+
+    assert result.deleted == 1
+    assert result.alert_reason is not None
+    assert result.alerted is True
+    rows = _files_sweep_notifications(conn)
+    assert [row["recipient_id"] for row in rows] == [admin]
+    assert rows[0]["payload"]["bytes"] == 200
+    assert "file.orphan.sweep" in rows[0]["payload"]["body"]
+
+
+def test_ниже_порога_алерт_молчит(conn, fake) -> None:
+    """Ровно по порогу (не больше) — сообщения нет; пороги считаются строго «больше»."""
+    from app import files_orphans
+
+    _admin(conn)
+    for _ in range(2):
+        key = fake.add(_key(), size=100, age_hours=31 * 24)
+        _row(conn, key, deleted_at=_now() - timedelta(days=31))
+
+    result = files_orphans.sweep(conn, mode="purge", alert_objects=2, alert_bytes=200)
+
+    assert result.deleted == 2
+    assert result.alert_reason is None
+    assert result.alerted is False
+    assert _files_sweep_notifications(conn) == []
+
+
+def test_пороги_алерта_читаются_из_окружения() -> None:
+    """V-130: умолчания 1 ГБ и 100 объектов, значение из env перекрывает их."""
+    from app.settings import Settings
+
+    defaults = Settings.from_env({})
+    assert defaults.files_sweep_alert_bytes == 1024 ** 3
+    assert defaults.files_sweep_alert_objects == 100
+
+    custom = Settings.from_env({"FILES_SWEEP_ALERT_BYTES": "2048",
+                                "FILES_SWEEP_ALERT_OBJECTS": "7"})
+    assert custom.files_sweep_alert_bytes == 2048
+    assert custom.files_sweep_alert_objects == 7
