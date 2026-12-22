@@ -75,8 +75,9 @@ class Target:
 
 #: Объекты записи. Здесь только свои файлы: копия бюджета, копия занятости, тестовый
 #: лист цветов и черновой календарь. Живых листов тут нет и не будет. Исключение —
-#: `calendar.live`: боевой календарь, разрешённый только в целевом режиме и только
-#: для правки `colorId` событий бота (V-120 б, `docs/development/190` I-7).
+#: `calendar.live`: боевой календарь, где бот трогает только свои события бота с меткой
+#: `svoi_event_id` — перекраска `colorId` (V-120 б, `docs/development/190` I-7) и
+#: автоперенос черновика (V-145, `docs/development/206`).
 WRITE_TARGETS: dict[str, Target] = {
     "budget.transactions": Target(
         "budget.transactions", SHEET, "flat_table",
@@ -95,7 +96,8 @@ WRITE_TARGETS: dict[str, Target] = {
               "meta": {"dates_row": 1,
                        "hours": [f"{hour:02d}:00" for hour in range(8, 24)]}}),
     "calendar.draft": Target("calendar.draft", CALENDAR),
-    # Боевой календарь: запись разрешена только в целевом режиме и только на `colorId`.
+    # Боевой календарь: запись только в свои события с меткой `svoi_event_id`
+    # (перекраска `colorId` и автоперенос), в обоих режимах.
     LIVE_CALENDAR: Target(LIVE_CALENDAR, CALENDAR),
 }
 
@@ -128,7 +130,7 @@ def _target_id(key: str) -> str:
         value = core.CALENDAR_ID_READ
     elif key == LIVE_CALENDAR:
         # То же значение, что у источника чтения: один объект Google, два разных
-        # разрешения (чтение всем, запись — только в целевом режиме).
+        # разрешения (чтение всем, запись — только в свои события с меткой).
         value = core.CALENDAR_ID_READ
     elif key == "drive.root":
         value = core.DRIVE_ROOT_ID

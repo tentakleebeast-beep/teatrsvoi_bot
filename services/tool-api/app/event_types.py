@@ -21,9 +21,9 @@
    любая ошибка — ответ с `field`/`code` элемента, база не тронута (§6.3).
 5. Перекраска (`apply: "all"`) пишет в боевой календарь только в целевом режиме:
    в `target` — ключ `calendar.live` (исключение из V-072, V-120 б), в переходном —
-   `calendar.draft`. Ключ записи боевого календаря работает только в `target`
-   (`write_target_mode_refused` иначе), поэтому обходить реестр через `read_id` не нужно
-   и запрещено (I-7).
+   `calendar.draft`. Ключ записи боевого календаря действует в обоих режимах (автоперенос,
+   V-145, `docs/development/206` §4), но трогает только события бота с меткой
+   `svoi_event_id`; обходить реестр через `read_id` не нужно и запрещено (I-7).
 
 Тесты: `tests/unit/test_event_types.py`, `test_event_type_validation.py`,
 `test_event_type_recolor.py`, `test_event_types_no_palette_in_services.py`.
@@ -308,9 +308,10 @@ def recolor(conn, changed: list[str], *, apply_mode: str, actor_id: int | None,
     `colorId` только у событий изменённых типов: в переходном режиме — в черновом
     календаре (`calendar.draft`), в целевом — в боевом (`calendar.live`, решение
     владельца V-120 б). Оба адреса берутся из реестра `google_targets`, `read_id` в
-    пишущем вызове не участвует, а ключ `calendar.live` в переходном режиме сам
-    отказывает `write_target_mode_refused`. Людские события без маркера сюда не
-    попадают: список строится по `event_plan`.
+    пишущем вызове не участвует. Ключ `calendar.live` действует в обоих режимах
+    (автоперенос, V-145, `docs/development/206` §4), поэтому календарь здесь выбирает
+    режим, а границу держит метка: список строится по `event_plan`, то есть по своим
+    событиям бота — людские события без маркера сюда не попадают.
     """
     if apply_mode != "all" or not changed:
         return {"recolored": 0, "total": 0, "failed": [], "failed_more": 0}

@@ -334,9 +334,10 @@ GET /webapp/events/list?calendar=draft|read&from=YYYY-MM-DD&to=YYYY-MM-DD
 - `mode` — `app_setting.google.mode`. Перекраска работает в обоих режимах (решение
   владельца V-120 б): в переходном пишет в черновой календарь (`calendar.draft`), в целевом —
   в боевой ключом `calendar.live`. Ключ записи боевого календаря объявлен в реестре
-  `google_targets` и действует только при `google.mode == target`; в переходном `resolve`
-  на нём отказывает `write_target_mode_refused`. Исключение из V-072 ограничено правкой
-  `colorId` событий бота (I-7).
+  `google_targets` и действует в обоих режимах; прежний отказ `write_target_mode_refused`
+  в переходном снят картой E17 (автоперенос, V-145, `docs/development/206` §4). Календарь
+  выбирает режим, а границу записи держит метка события: ключ трогает только события бота
+  с `svoi_event_id` (I-7).
 
 ### 6.3. `POST /webapp/events/types`
 
