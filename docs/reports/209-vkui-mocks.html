@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E16-3 — мокапы Mini App под VKUI</title>
+<style>
+  /* Мокапы собраны вручную по токенам VKUI 8.6.0 (vkui-tokens):
+     PanelHeader 56, Cell 48, поле 44, Card r=12, Title2 20/26, Title3 17/22,
+     Headline1 16/20-500, Text 16/20, Subhead 14/18, Footnote 13/18, Caption 12/16.
+     Цвета — VKUI light, служебный текст и фон кнопки затемнены до 4.5:1 (см. §4 отчёта 209). */
+  :root{
+    --bg:#ffffff; --surface:#f0f1f3; --field:#f0f1f3;
+    --fg:#2c2d2e; --muted:#5a6472; --line:rgba(0,16,61,.12);
+    --accent:#0066e0; --accent-ink:#0070f0; --on-accent:#ffffff;
+    --inactive:#99a2ad; --ok:#007a43; --warn:#8a5a00; --danger:#c0392b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#d9dde3;font:16px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;color:var(--fg)}
+  .frame{width:390px;height:844px;display:none;flex-direction:column;background:var(--bg);color:var(--fg);overflow:hidden}
+  .frame.on{display:flex}
+  body.shot .frame{display:none}
+  body.shot .frame.on{display:flex}
+  .ph{height:56px;flex:0 0 56px;display:flex;align-items:center;gap:8px;padding:0 8px 0 4px;background:var(--bg)}
+  .ph__back{width:44px;height:44px;display:grid;place-items:center;font-size:26px;line-height:1;color:var(--accent-ink);text-decoration:none}
+  .ph__t{flex:1;font:500 17px/22px inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ph__act{font:500 16px/20px inherit;color:var(--accent-ink);padding:0 8px;min-height:44px;display:flex;align-items:center}
+  .screen{flex:1;overflow:hidden;padding:0 0 8px}
+  .group{margin:0 16px 8px;background:var(--surface);border-radius:12px;overflow:hidden}
+  .group__h{font:500 13px/16px inherit;color:var(--muted);padding:12px 16px 6px;margin:0 16px;background:transparent;text-transform:none;letter-spacing:0}
+  .cell{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 16px;background:var(--surface)}
+  .cell+.cell{box-shadow:inset 0 1px 0 var(--line)}
+  .cell__main{flex:1;min-width:0}
+  .cell__t{font:400 16px/20px inherit}
+  .cell__s{font:400 13px/18px inherit;color:var(--muted);margin-top:2px}
+  .cell__v{font:400 16px/20px inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cell__ch{color:var(--muted);font-size:18px;line-height:1}
+  .avatar{width:40px;height:40px;border-radius:50%;background:#d5dbe3;display:grid;place-items:center;font:500 15px/1 inherit;color:var(--muted);flex:0 0 40px}
+  .btn{display:flex;align-items:center;justify-content:center;height:44px;border-radius:8px;background:var(--accent);color:var(--on-accent);font:500 16px/20px inherit;margin:8px 16px}
+  .btn--sec{background:var(--field);color:var(--accent-ink)}
+  .field{margin:0 16px 8px;background:var(--field);border-radius:12px;padding:10px 12px}
+  .field__l{font:400 13px/18px inherit;color:var(--muted)}
+  .field__v{font:400 16px/20px inherit;margin-top:2px}
+  .tabs{display:flex;gap:6px;margin:0 16px 8px}
+  .tab{flex:1;height:32px;border-radius:8px;display:grid;place-items:center;font:500 14px/18px inherit;color:var(--muted);background:var(--field)}
+  .tab--on{background:var(--bg);color:var(--fg);box-shadow:0 0 0 1px var(--line) inset}
+  .amount{font:500 24px/28px inherit;font-variant-numeric:tabular-nums}
+  .tabbar{flex:0 0 auto;display:flex;padding:4px 0 max(6px, env(safe-area-inset-bottom));background:var(--bg);box-shadow:0 -1px 0 var(--line)}
+  .tabbar__i{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--inactive);min-height:48px;justify-content:center;text-decoration:none}
+  .tabbar__i--on{color:var(--accent-ink)}
+  .tabbar__l{font:500 12px/14px inherit}
+  .badge{min-width:18px;height:18px;border-radius:9px;background:var(--danger);color:#fff;font:500 11px/18px inherit;text-align:center;padding:0 5px}
+  .cap{font:400 12px/16px inherit;color:var(--muted);text-align:center;padding:6px 16px}
+  .pill{display:inline-block;font:500 12px/16px inherit;border-radius:8px;padding:1px 8px;background:var(--surface);color:var(--muted)}
+  .pill--warn{background:#fdf1dc;color:var(--warn)}
+  .pill--ok{background:#e3f5ea;color:var(--ok)}
+  .big{font:500 20px/26px inherit;margin:0 16px 6px}
+  .note{margin:0 16px 8px;font:400 13px/18px inherit;color:var(--muted)}
+</style></head>
+<body>
+<script>
+  // Один файл на все мокапы: нужный кадр выбирается параметром ?s=имя, остальные скрыты.
+  addEventListener('DOMContentLoaded', function(){
+    var s = new URLSearchParams(location.search).get('s') || 'home';
+    var el = document.getElementById('f-' + s);
+    if (el) el.classList.add('on');
+    document.body.classList.add('shot');
+  });
+</script>
+
+<!-- 1. Главная -->
+<div class="frame" id="f-home">
+  <header class="ph"><span class="ph__t">Свои</span><span class="ph__act">Профиль</span></header>
+  <div class="screen">
+    <h2 class="group__h">Требует внимания</h2>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">2 заявки ждут решения</div><div class="cell__s">регистрация</div></div><span class="badge">2</span><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">1 обращение в разборе</div><div class="cell__s">обратная связь</div></div><span class="badge">1</span><span class="cell__ch">›</span></div>
+    </div>
+    <h2 class="group__h">Сегодня</h2>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">Репетиция «Пурга»</div><div class="cell__s">19:00–22:00 · Большой зал</div></div><span class="cell__ch">›</span></div>
+    </div>
+    <h2 class="group__h">Моя занятость</h2>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">Отмечено 4 из 7 дней</div><div class="cell__s">неделя 22–28 декабря</div></div><span class="cell__ch">›</span></div>
+    </div>
+    <h2 class="group__h">Взносы</h2>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">За декабрь осталось</div><div class="cell__s">внесено 2 000 ₽ из 5 000 ₽</div></div><span class="cell__v">3 000 ₽</span></div>
+    </div>
+    <div class="btn">Отметить занятость</div>
+  </div>
+  <nav class="tabbar">
+    <a class="tabbar__i tabbar__i--on" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12.5 14 4l10 8.5V24a1 1 0 0 1-1 1h-6v-7h-6v7H5a1 1 0 0 1-1-1z"/></svg><span class="tabbar__l">Главная</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="6" width="20" height="18" rx="3"/><path d="M4 11h20M10 3v5M18 3v5"/></svg><span class="tabbar__l">Время</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 8h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 12h22"/></svg><span class="tabbar__l">Деньги</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 9h16M6 14h16M6 19h10"/></svg><span class="tabbar__l">Управление</span></a>
+  </nav>
+</div>
+
+<!-- 2. Время (неделя) -->
+<div class="frame" id="f-week">
+  <header class="ph"><span class="ph__back">‹</span><span class="ph__t">Занятость</span><span class="ph__act">Сводка</span></header>
+  <div class="screen">
+    <div class="tabs"><div class="tab tab--on">Моя</div><div class="tab">Сводка</div></div>
+    <div class="note">22–28 декабря</div>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">Понедельник, 22</div><div class="cell__s">занят 12:00–15:00</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Вторник, 23</div><div class="cell__s">занят весь день</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Среда, 24</div><div class="cell__s">не отмечено</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Четверг, 25</div><div class="cell__s">свободен с 18:00</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Пятница, 26</div><div class="cell__s">не отмечено</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Суббота, 27</div><div class="cell__s">занят 10:00–14:00</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Воскресенье, 28</div><div class="cell__s">сегодня · не отмечено</div></div><span class="cell__ch">›</span></div>
+    </div>
+    <div class="cap">отмечено 4 из 7 дней</div>
+    <div class="btn btn--sec">Сохранить шаблон недели</div>
+  </div>
+  <nav class="tabbar">
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12.5 14 4l10 8.5V24a1 1 0 0 1-1 1h-6v-7h-6v7H5a1 1 0 0 1-1-1z"/></svg><span class="tabbar__l">Главная</span></a>
+    <a class="tabbar__i tabbar__i--on" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="6" width="20" height="18" rx="3"/><path d="M4 11h20M10 3v5M18 3v5"/></svg><span class="tabbar__l">Время</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 8h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 12h22"/></svg><span class="tabbar__l">Деньги</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 9h16M6 14h16M6 19h10"/></svg><span class="tabbar__l">Управление</span></a>
+  </nav>
+</div>
+
+<!-- 3. Деньги -->
+<div class="frame" id="f-money">
+  <header class="ph"><span class="ph__t">Деньги</span><span class="ph__act">Записать</span></header>
+  <div class="screen">
+    <div class="tabs"><div class="tab tab--on">Операции</div><div class="tab">Мои взносы</div><div class="tab">Бюджет</div></div>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">Аренда зала</div><div class="cell__s">19 декабря · расход · аренда</div></div><span class="cell__v">−18 000 ₽</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Взносы за декабрь</div><div class="cell__s">18 декабря · доход · взносы</div></div><span class="cell__v">+42 000 ₽</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Реквизит «Пурга»</div><div class="cell__s">15 декабря · расход · постановка</div></div><span class="cell__v">−7 300 ₽</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Продажа билетов</div><div class="cell__s">12 декабря · доход · спектакли</div></div><span class="cell__v">+31 500 ₽</span></div>
+    </div>
+    <h2 class="group__h">Итог месяца</h2>
+    <div class="group"><div class="cell"><div class="cell__main"><div class="cell__t">Приход минус расход</div><div class="cell__s">1–22 декабря</div></div><span class="cell__v amount">48 200 ₽</span></div></div>
+    <div class="btn">Записать операцию</div>
+  </div>
+  <nav class="tabbar">
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12.5 14 4l10 8.5V24a1 1 0 0 1-1 1h-6v-7h-6v7H5a1 1 0 0 1-1-1z"/></svg><span class="tabbar__l">Главная</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="6" width="20" height="18" rx="3"/><path d="M4 11h20M10 3v5M18 3v5"/></svg><span class="tabbar__l">Время</span></a>
+    <a class="tabbar__i tabbar__i--on" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 8h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 12h22"/></svg><span class="tabbar__l">Деньги</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 9h16M6 14h16M6 19h10"/></svg><span class="tabbar__l">Управление</span></a>
+  </nav>
+</div>
+
+<!-- 4. Управление -->
+<div class="frame" id="f-more">
+  <header class="ph"><span class="ph__t">Управление</span></header>
+  <div class="screen">
+    <h2 class="group__h">Разделы</h2>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">Люди</div><div class="cell__s">роли, блокировка, архив</div></div><span class="cell__v">24</span><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Приглашения</div><div class="cell__s">коды для новых</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Права</div><div class="cell__s">роль и возможности</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Обращения</div><div class="cell__s">очередь разбора</div></div><span class="badge">3</span><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Аудит</div><div class="cell__s">последние события</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Проекты</div><div class="cell__s">время, деньги, люди</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Сверка листов</div><div class="cell__s">база против таблицы</div></div><span class="cell__ch">›</span></div>
+    </div>
+    <h2 class="group__h">Личное</h2>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">Профиль</div><div class="cell__s">анкета и роли</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Файлы студии</div><div class="cell__s">записи, фонограммы, тексты</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Заметки</div><div class="cell__s">личные и общие</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Уведомления</div><div class="cell__s">три типа событий, тихие часы</div></div><span class="cell__ch">›</span></div>
+    </div>
+  </div>
+  <nav class="tabbar">
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12.5 14 4l10 8.5V24a1 1 0 0 1-1 1h-6v-7h-6v7H5a1 1 0 0 1-1-1z"/></svg><span class="tabbar__l">Главная</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="6" width="20" height="18" rx="3"/><path d="M4 11h20M10 3v5M18 3v5"/></svg><span class="tabbar__l">Время</span></a>
+    <a class="tabbar__i" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 8h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 12h22"/></svg><span class="tabbar__l">Деньги</span></a>
+    <a class="tabbar__i tabbar__i--on" href="#"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 9h16M6 14h16M6 19h10"/></svg><span class="tabbar__l">Управление</span></a>
+  </nav>
+</div>
+
+<!-- 5. Файлы -->
+<div class="frame" id="f-files">
+  <header class="ph"><span class="ph__back">‹</span><span class="ph__t">Файлы студии</span><span class="ph__act">Загрузить</span></header>
+  <div class="screen">
+    <div class="field"><div class="field__l">Поиск по названию</div><div class="field__v" style="color:var(--muted)">Репетиция…</div></div>
+    <div class="group">
+      <div class="cell"><div class="avatar" style="background:#e3f5ea;color:#007a43">♪</div><div class="cell__main"><div class="cell__t">Репетиция 12 октября.m4a</div><div class="cell__s">18,0 МБ · аудио · Спектакли/Пурга</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="avatar" style="background:#fdf1dc;color:#8a5a00">≡</div><div class="cell__main"><div class="cell__t">Гаммы для хора.pdf</div><div class="cell__s">420 КБ · документ · Занятия</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="avatar">◻</div><div class="cell__main"><div class="cell__t">Афиша.png</div><div class="cell__s">1,1 МБ · картинка · Личное</div></div><span class="cell__ch">›</span></div>
+    </div>
+    <h2 class="group__h">Папки</h2>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">Спектакли</div><div class="cell__s">4 файла</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Занятия</div><div class="cell__s">12 файлов</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Фонограммы</div><div class="cell__s">7 файлов</div></div><span class="cell__ch">›</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- 6. Люди (тёмная тема) -->
+<div class="frame" id="f-people" style="--bg:#19191a;--surface:#232324;--field:#2c2d2e;--fg:#e1e3e6;--muted:#9aa2ad;--line:rgba(255,255,255,.14);--accent:#0066e0;--accent-ink:#65a0ff;--inactive:#76787a">
+  <header class="ph"><span class="ph__back">‹</span><span class="ph__t">Люди</span><span class="ph__act">Найти</span></header>
+  <div class="screen">
+    <div class="tabs"><div class="tab tab--on">Все</div><div class="tab">Педагоги</div><div class="tab">Труппа</div><div class="tab">Архив</div></div>
+    <div class="group">
+      <div class="cell"><div class="avatar">АК</div><div class="cell__main"><div class="cell__t">Анна Ковалёва</div><div class="cell__s">организатор · труппа</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="avatar">ВП</div><div class="cell__main"><div class="cell__t">Валерий Пахомов</div><div class="cell__s">педагог · 4 спектакля</div></div><span class="cell__ch">›</span></div>
+      <div class="cell"><div class="avatar">СМ</div><div class="cell__main"><div class="cell__t">Сэм Мамедов</div><div class="cell__s">труппа · взнос не внесён</div></div><span class="pill pill--warn">долг</span><span class="cell__ch">›</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- 7. Опрос: вопрос -->
+<div class="frame" id="f-poll">
+  <header class="ph"><span class="ph__back">‹</span><span class="ph__t">Опрос</span><span class="ph__act">1 из 3</span></header>
+  <div class="screen">
+    <h2 class="big">Когда удобно репетировать в январе?</h2>
+    <div class="note">Заполняет каждый сам. Ответ можно изменить до 27 декабря.</div>
+    <div class="group">
+      <div class="cell"><div class="cell__main"><div class="cell__t">Будни после 18:00</div></div><span class="pill pill--ok">выбрано</span></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Суббота днём</div><div class="cell__s">с 12:00 до 16:00</div></div></div>
+      <div class="cell"><div class="cell__main"><div class="cell__t">Воскресенье</div><div class="cell__s">любое время</div></div></div>
+    </div>
+    <div class="btn">Ответить</div>
+    <div class="btn btn--sec">Пропустить</div>
+  </div>
+</div>
+</body></html>
